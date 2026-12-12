@@ -36,4 +36,8 @@ uv run apache/datafusion/001_neumann_subquery_correlation/build.py ../datafusion
 
 The [worked cases](apache/datafusion/001_neumann_subquery_correlation/examples.json) record the session settings, tested layouts, SQL and expected outcomes. Run statements independently. Each case specifies result rows, an expected planning error or an expected execution error. Non-NULL cells are represented as strings.
 
+The [plan viewer](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#compare-runs) reads [plans.json](apache/datafusion/001_neumann_subquery_correlation/plans.json) when a reader opens a comparison. Case numbers start at 1 and follow the order in `examples.json`. To refresh a case, run the original SQL and `EXPLAIN VERBOSE` separately with top-down decorrelation on and off at the recorded revision and layout. Keep the result or error and the named logical plan stages shown in the viewer.
+
+The working rewrites and counterexamples are separate SQL statements in the HTML. Run those with the option on across the four layouts. Compare duplicate counts as well as values, and check whether an error happens during planning or execution.
+
 The inventories describe the pinned revision. When updating them, compare the change inventory with the complete base-to-snapshot diff, check the source line links and distinguish newly executed checks from historical results. The diagram builder refreshes only the illustrations and excerpts.

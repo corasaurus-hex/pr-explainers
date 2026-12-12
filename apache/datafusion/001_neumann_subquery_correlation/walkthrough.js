@@ -173,6 +173,12 @@ function makeTable({name, columns, rows, tones}) {
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const field = (root, name) => root.querySelector("[data-" + name + "]");
 
+function selectRewrite(group, id) {
+  for (const item of document.querySelectorAll(`[data-rewrites="${group}"] [data-case]`)) {
+    item.hidden = Number(item.dataset.case) !== id;
+  }
+}
+
 function firstQuery(root) {
   const linked = field(root, "linked");
   const second = field(root, "second");
@@ -181,6 +187,7 @@ function firstQuery(root) {
   const line = field(root, "name-check");
   const clause = [...line.childNodes];
   function update() {
+    selectRewrite("first", (second.checked ? 35 : 33) + (linked.checked ? 0 : 1));
     const buyers = second.checked ? ["Ada", "Ada"] : ["Ada"];
     const names = [];
     for (const row of root.querySelectorAll("tbody tr")) {
@@ -461,6 +468,7 @@ const originalAlt = guardImage.alt;
 const diagramPath = guardImage.src.slice(0, guardImage.src.lastIndexOf("/") + 1);
 const condition = document.querySelector("[data-condition]");
 function selectGuard(selected) {
+  selectRewrite("guard", selected === "2" ? 2 : 6);
   const current = caseExample(Number(selected));
   exampleSteps.demand = current.steps;
   condition.value = selected;
@@ -609,3 +617,81 @@ function comparePlans() {
 experiment.hidden = false;
 variation.addEventListener("change", comparePlans);
 comparePlans();
+
+// The archive is optional. The walkthrough and both sets of rows work offline.
+let recordedPlans;
+for (const viewer of document.querySelectorAll(".plan-view")) {
+  viewer.addEventListener("toggle", async () => {
+    if (!viewer.open || viewer.querySelector(".plan-controls")) return;
+    const target = viewer.querySelector(".plan-readout");
+    const link = target.querySelector("a");
+    const index = viewer.closest("[data-case]").dataset.case;
+    recordedPlans ??= fetch(link.href).then(response => {
+      if (!response.ok) throw new Error(response.status);
+      return response.json();
+    });
+    link.textContent = "Loading the recorded plans…";
+    let record;
+    try {
+      record = (await recordedPlans).cases[index];
+    } catch {
+      recordedPlans = undefined;
+      link.textContent = "The viewer couldn’t load. Open the plan archive for query " + index;
+      return;
+    }
+    if (!viewer.open || !link.isConnected) return;
+    target.innerHTML = `
+      <p>These are two runs of the original SQL on the same branch. Switch the top-down rewrite on or off to compare them.</p>
+      <div class="plan-controls">
+        <div class="choice" role="group" aria-label="Top-down decorrelation">
+          <button type="button" data-mode="on">On</button>
+          <button type="button" data-mode="off">Off</button>
+        </div>
+        <label>Logical plan stage<select></select></label>
+      </div>
+      <p class="plan-rule" aria-live="polite"></p>
+      <pre class="plan-body" tabindex="0" aria-label="Recorded logical plan"></pre>
+      <strong>Result of running the original query</strong>
+      <pre class="result-rows" tabindex="0"></pre>
+      <a href="#compare-runs">How to read these plans</a>`;
+    const select = target.querySelector("select");
+    const buttons = target.querySelectorAll("[data-mode]");
+    const plan = target.querySelector(".plan-body");
+    const rule = target.querySelector(".plan-rule");
+    const result = target.querySelector(".result-rows");
+    const labels = {
+      initial_logical_plan: "Initial plan",
+      type_coercion: "After type adjustments",
+      resolve_grouping_function: "After resolving GROUPING",
+      top_down_decorrelation: "After top-down decorrelation",
+      rewrite_set_comparison: "After rewriting ANY and ALL",
+      decorrelate_predicate_subquery: "After the predicate rule",
+      decorrelate_lateral_join: "After the lateral rule",
+      scalar_subquery_to_join: "After the scalar rule",
+      logical_plan: "Final logical plan",
+    };
+    function show(mode) {
+      const {stages, result: outcome, failed} = record[mode];
+      const names = Object.keys(stages);
+      for (const button of buttons) {
+        button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+      }
+      select.replaceChildren(...names.map(name => new Option(labels[name] || "Analyzer error", name)));
+      select.disabled = !names.length;
+      if (!names.length) select.add(new Option("Planning stopped", ""));
+      select.value = names.findLast(name => !["initial_logical_plan", "logical_plan"].includes(name))
+        ?? names.at(-1) ?? "";
+      select.onchange = () => {
+        rule.textContent = select.value || "No logical plan returned";
+        plan.hidden = !select.value;
+        plan.textContent = stages[select.value] ?? "";
+        plan.scrollTop = 0;
+      };
+      select.onchange();
+      result.textContent = outcome;
+      result.dataset.failed = String(failed);
+    }
+    for (const button of buttons) button.addEventListener("click", () => show(button.dataset.mode));
+    show("on");
+  });
+}
