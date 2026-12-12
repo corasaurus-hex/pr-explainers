@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#f7f8f4">
   <title>Top-down decorrelation in DataFusion</title>
   <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=2">
+  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=3">
   <script src="001_neumann_subquery_correlation/diagrams.js" defer></script>
-  <script src="001_neumann_subquery_correlation/walkthrough.js?v=2" defer></script>
+  <script src="001_neumann_subquery_correlation/walkthrough.js?v=3" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -197,20 +197,23 @@
 <p>We asked how many <strong>different</strong> amounts appear. SQL calls that <code>DISTINCT</code>. Keep one copy of each amount. There are three left, so A gets 3. The question for B is identical because it also supplies key 7.</p>
 <p>What about <strong>D</strong>? There's a NULL on both sides. SQL can't tell whether two unknown values are equal. The result of <code>NULL = NULL</code> is <strong>UNKNOWN</strong>. A filter keeps only TRUE. That leaves D with zero matches.</p>
 <h3 id="try-one-order">Try one order at a time</h3>
-<p>Choose <strong>A</strong> and press <strong>Next step</strong> to keep just the matches. Switch to <strong>C</strong> at the same step. Which items survive?</p>
-<p>Then choose <strong>D</strong> and try <strong>Let two NULL keys match</strong>. The switch changes the comparison in this exercise only.</p>
+<p>Switch from <strong>A</strong> to <strong>C</strong> to see the matching amounts change. Press <strong>Next step</strong> to see how the filter works.</p>
 <div class="counter" data-counter hidden role="region" aria-label="Work through one order">
-    <div class="counter-row"><strong>Order</strong><div class="choice" role="group" aria-label="Order">
-    <button type="button" data-id="A">A</button><button type="button" data-id="B">B</button><button type="button" data-id="C">C</button><button type="button" data-id="D">D</button>
-    </div></div>
+    <div class="choice" role="group" aria-label="Choose an order"></div>
+    <div class="order-answer" role="status" aria-atomic="true">
+      <strong data-order></strong>
+      <div class="order-matches"><span>Matching amounts</span><span data-amounts></span></div>
+      <div data-explanation></div>
+    </div>
     <label class="counter-mode"><input type="checkbox" data-safe> Let two NULL keys match</label>
     <div class="work-controls"><div><button type="button" data-play>Play</button><button type="button" data-reset>Reset</button></div>
     <div><button type="button" data-prev>Back</button><button type="button" class="next" data-next>Next step</button></div></div>
-    <div class="counter-state"><span data-order></span><span data-comparison></span></div>
+    <div class="counter-state"><strong data-caption></strong><span data-comparison></span></div>
     <div class="counter-view"><div class="item-head"><span>Item key</span><span>Amount</span><span data-col>Comparison</span></div>
     <div class="basket"></div><output class="tally" aria-live="off"></output></div>
-    <div class="counter-step" aria-live="polite"><strong data-caption></strong><p data-reason></p></div>
+    <div class="counter-step" aria-live="polite"><p data-reason></p></div>
 </div>
+<p>Try <strong>D</strong> with <strong>Let two NULL keys match</strong>. The item worth 99 now passes the filter. That switch changes the comparison in this exercise only. The diagram and SQL below use ordinary equality.</p>
 <h3>Compare all four answers</h3>
 <figure class="chapter-figure hero-diagram">
       <div class="binding-map"><img src="001_neumann_subquery_correlation/bindings.svg" width="580" height="439" fetchpriority="high" alt="Orders A and B have key 7. Their four matching items have three distinct amounts. C has key 9, which no item has. D has a NULL key. Both counts are zero."></div>

@@ -341,15 +341,26 @@ article .inset p { margin: 0; }
 .counter { padding: 1.1rem 1.3rem 0; border-radius: 12px; background: var(--dark); color: var(--dark-copy); font-size: 1rem; }
 .counter :focus-visible { outline-color: var(--mint); }
 .counter .work-controls { padding-inline: 0; border-block: 1px solid var(--dark-line); }
-.counter-row, .counter-state { display: flex; justify-content: space-between; align-items: center; gap: .35rem 1rem; flex-wrap: wrap; }
-.counter .choice { display: flex; }
-.counter .choice button { color: white; font-family: var(--mono); font-size: 1rem; }
+.counter .choice { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); }
+.counter .choice button { color: white; font: 700 1.15rem/1.3 var(--mono); padding: .45rem 0; }
+.counter .choice small { display: block; font: 500 .85rem/1.4 var(--sans); }
 .counter .choice button:hover { background: #345168; }
 .counter .choice button[aria-pressed="true"] { background: var(--mint); color: var(--ink); border-color: var(--mint); }
+.order-answer { padding: .9rem 0 .4rem; line-height: 1.4; scroll-margin-bottom: .75rem; }
+.order-answer strong { color: var(--mint); font-size: 1.2rem; }
+.order-matches, .order-matches [data-amounts] { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.order-matches { gap: .4rem .75rem; margin: .4rem 0; }
+.order-matches [data-amounts] { min-height: 1.85rem; font: 600 1rem var(--mono); color: white; }
+.order-matches [data-amounts] span { background: #284c45; color: var(--mint); padding: .35rem .5rem; border-radius: 4px; }
+.order-matches [data-amounts] .no-match { background: #493c29; color: #ffdf9e; }
+@media(max-width: 700px) {
+  .order-answer [data-explanation] { min-height: 2.8em; }
+}
 .counter-mode { min-height: 44px; display: flex; align-items: center; gap: .55rem; cursor: pointer; }
 .counter-mode input { width: 1.12rem; height: 1.12rem; accent-color: var(--mint); margin: 0; }
-.counter-state { margin: .6rem 0; color: var(--mint); font-weight: 650; }
-.counter-state span + span { font-weight: 400; font-size: .92rem; color: var(--dark-copy); }
+.counter-state { display: flex; justify-content: space-between; align-items: center; gap: .1rem 1rem; flex-wrap: wrap; margin: .6rem 0; }
+.counter-state strong { color: var(--mint); }
+.counter-state span { font-size: .92rem; }
 .counter-view { background: var(--dark-pane); overflow: hidden; border: 1px solid var(--dark-line); border-radius: 7px; }
 .basket { display: grid; grid-template-rows: repeat(6, 2.2rem); }
 .basket p { grid-area: 1 / 1 / -1; display: grid; place-items: center; margin: 0; }
@@ -361,8 +372,7 @@ article .inset p { margin: 0; }
 .item-row[data-status=unknown] { color: #ffdf9e; }
 .item-row[data-status=no] { color: #c2d2dd; }
 .tally { display: block; background: #29465d; font: 650 1rem/1.35 var(--mono); padding: .6rem; color: white; text-align: center; }
-.counter-step { padding: 1rem 0; min-height: 6.8rem; }
-.counter-step strong { color: var(--mint); }
+.counter-step { padding: .65rem 0; min-height: 5rem; }
 .counter-step p { margin: .25rem 0; line-height: 1.48; }
 @media(max-width: 1100px) {
   .work-main { grid-template-columns: minmax(0,1fr); min-height: 0; }
@@ -389,11 +399,14 @@ article .inset p { margin: 0; }
   .sample td, .sample th { padding: .45rem .36rem; }
   .sample caption { font-size: .9rem; }
   .counter { padding: .75rem .8rem 0; font-size: .95rem; }
+  .order-answer strong { font-size: 1.05rem; }
+  .order-matches, .order-matches [data-amounts] { gap: .35rem; font-size: .88rem; }
+  .order-matches [data-amounts] span { padding: .35rem .4rem; }
   .counter-state { margin: .25rem 0 .5rem; }
   .item-row { font-size: .83rem; }
   .item-head { font-size: .79rem; }
   .basket { grid-template-rows: repeat(6, 1.9rem); }
-  .counter-step { min-height: 7.5rem; padding-block: .6rem; }
+  .counter-step { min-height: 6rem; padding-block: .6rem; }
   .work-controls { padding: .6rem; }
   .work-controls button { padding-inline: .55rem; font-size: .87rem; }
   .scene { margin: 0 .6rem .6rem; padding: .6rem; }
@@ -407,6 +420,7 @@ article .inset p { margin: 0; }
   .wrap { width: calc(100% - 1.6rem); }
   .work-controls button { font-size: .8rem; padding-inline: .35rem; }
   .counter .choice { gap: .28rem; }
+  .counter .choice small { font-size: .75rem; }
   .workbench .data-grid { font-size: .73rem; }
   .stage-pills button { width: 2.25rem; height: 2.25rem; }
   .sample td, .sample th { padding-inline: .22rem; }

@@ -211,7 +211,8 @@ function player(root, length, draw) {
 }
 
 function countOne(root) {
-  const options = [...root.querySelectorAll("[data-id]")];
+  const choices = root.querySelector(".choice");
+  const answer = root.querySelector(".order-answer");
   const safe = field(root, "safe");
   const basket = root.querySelector(".basket");
   const tally = root.querySelector(".tally");
@@ -228,20 +229,46 @@ function countOne(root) {
   });
   const empty = document.createElement("p");
   basket.append(empty);
-  let id = "A";
+  let selection;
+  function selectOrder(id, key) {
+    const comparisons = items.map(([k]) => safe.checked ? k === key : sqlEqual(k, key));
+    const matches = items.map((_, i) => i).filter(i => comparisons[i] === true);
+    const amounts = matches.map(i => items[i][1]);
+    const unique = [...new Set(amounts.filter(v => v !== null))];
+    selection = {id, key, comparisons, matches, unique};
+    for (const button of choices.children) button.setAttribute("aria-pressed", String(button.dataset.id === id));
+    field(root, "order").textContent = "Order " + id + " · " + unique.length +
+      (unique.length === 1 ? " distinct amount" : " distinct amounts");
+    const values = field(root, "amounts");
+    values.replaceChildren();
+    if (!amounts.length) {
+      const none = document.createElement("span");
+      none.className = "no-match";
+      none.textContent = "None";
+      values.append(none);
+    }
+    for (const amount of amounts) {
+      const value = document.createElement("span");
+      value.textContent = amount ?? "NULL";
+      values.append(value);
+    }
+    field(root, "explanation").textContent = {
+      A: "Four items have key 7. The amount 20 counts only once.",
+      B: "B shares key 7 with A. Both orders get their own count.",
+      C: "C asks for key 9. No item has that key.",
+      D: safe.checked ? "The two NULL keys now match. D gets the item worth 99."
+        : "D has a NULL key. NULL = NULL is UNKNOWN, so no item passes.",
+    }[id];
+    field(root, "comparison").textContent = safe.checked ? "NULL-safe equality" : "Ordinary equality (=)";
+    controls.refresh();
+  }
   const animations = [];
   function draw(at, previous) {
     for (const animation of animations) animation.cancel();
     animations.length = 0;
-    const key = outer.find(([order]) => order === id)[1];
-    const comparisons = items.map(([k]) => safe.checked ? k === key : sqlEqual(k, key));
-    const matches = items.map((_, i) => i).filter(i => comparisons[i] === true);
-    const unique = [...new Set(matches.map(i => items[i][1]).filter(v => v !== null))];
+    const {id, key, comparisons, matches, unique} = selection;
     const advancing = at === previous + 1 && !reduced.matches && typeof basket.animate === "function";
-    for (const button of options) button.setAttribute("aria-pressed", String(button.dataset.id === id));
-    field(root, "order").textContent = "Order " + id + " · key " + (key ?? "NULL");
-    field(root, "comparison").textContent = safe.checked ? "NULL-safe equality" : "Ordinary equality (=)";
-    field(root, "col").textContent = ["Equal?", "Keep", "Distinct", "Counted"][at];
+    field(root, "col").textContent = ["Equals " + (key ?? "NULL") + "?", "Keep", "Distinct", "Counted"][at];
     empty.textContent = "No matching items for order " + id;
     empty.hidden = at === 0 || matches.length > 0;
     rows.forEach((row, i) => {
@@ -275,13 +302,9 @@ function countOne(root) {
     });
     const matched = matches.length;
     const count = unique.length;
-    const rule = safe.checked ? "Two NULLs now match." : "Even NULL compared with NULL is UNKNOWN.";
-    const comparison = key === null ? rule : key === 7
-      ? "A and B share key 7. Both match the same four items."
-      : "No item has key 9.";
     const steps = [
-      ["Compare the keys", comparison + " Only TRUE passes the filter."],
-      ["Keep matching items", matched === 0 ? comparison + " The order stays, with no items to count." :
+      ["Compare all six items", "Compare each item key with " + (key ?? "NULL") + " from order " + id + ". Only TRUE passes the filter."],
+      ["Keep matching items", matched === 0 ? "All six items failed the filter. Order " + id + " stays, with no items to count." :
         matched === 1 ? "Only the item with a NULL key matched. Its amount is 99." :
         "Four items passed. Both rows with amount 20 are still here."],
       ["Keep different amounts", matched !== count ? "The two 20s merge into one. The remaining amounts are " + unique.join(", ") + "." :
@@ -297,12 +320,25 @@ function countOne(root) {
     if (advancing && at === 3) animations.push(tally.animate([{opacity:.25},{opacity:1}], {duration:350,delay:count*300,fill:"backwards"}));
   }
   const controls = player(root, 4, draw);
-  for (const button of options) button.addEventListener("click", () => {
-    id = button.dataset.id;
-    controls.refresh();
+  for (const [id, key] of outer) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.id = id;
+    button.textContent = id;
+    const label = document.createElement("small");
+    label.textContent = "key " + (key ?? "NULL");
+    button.append(label);
+    button.addEventListener("click", () => {
+      selectOrder(id, key);
+      answer.scrollIntoView({block:"nearest"});
+    });
+    choices.append(button);
+  }
+  safe.addEventListener("change", () => {
+    selectOrder(selection.id, selection.key);
+    answer.scrollIntoView({block:"nearest"});
   });
-  safe.addEventListener("change", controls.refresh);
-  controls.go(0);
+  selectOrder(...outer[0]);
 }
 countOne(document.querySelector("[data-counter]"));
 
