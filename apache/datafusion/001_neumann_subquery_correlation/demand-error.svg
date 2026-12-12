@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="278" viewBox="0 0 540 278" role="img" aria-labelledby="demand-title demand-desc">
+  <title id="demand-title">The condition controls which scalar is checked</title>
+  <desc id="demand-desc">Key 1 demands a scalar with two candidates. The query stops with a cardinality error. Key 2 does not request its scalar.</desc>
+  <style>
+    text {font:20px Arial,sans-serif;text-anchor:middle;fill:#14283d}
+    .sql {font: bold 20px Menlo,monospace;fill:white}
+    .label {font-weight:bold;fill:#456058;font-size:18px}
+    .cell {font:bold 21px Menlo,monospace}
+  </style>
+  <rect width="540" height="278" rx="12" fill="#e5eeea"/>
+  <rect x="16" y="15" width="508" height="52" rx="7" fill="#13283c"/>
+  <text class="sql" x="270" y="49">CASE WHEN k = 1 THEN … END</text>
+  <text class="label" x="54" y="102">Key</text>
+  <text class="label" x="164" y="102">Candidates</text>
+  <text class="label" x="318" y="102">Scalar</text>
+  <text class="label" x="467" y="102">Output</text>
+  <rect x="16" y="117" width="508" height="62" rx="8" fill="#ffcdac"/>
+  <rect x="16" y="194" width="508" height="62" rx="8" fill="#fff"/>
+  <text class="cell" x="54" y="155">1</text><text x="164" y="155">10, 20</text>
+  <text x="318" y="155">Check two</text><text class="cell" x="467" y="155">Error</text>
+  <text class="cell" x="54" y="232">2</text><text x="164" y="232">7</text>
+  <text x="318" y="232">Skip</text><text class="cell" x="467" y="232">—</text>
+  <path d="M222 148h29m-7-7 7 7-7 7 M222 225h29m-7-7 7 7-7 7 M383 148h29m-7-7 7 7-7 7 M383 225h29m-7-7 7 7-7 7" fill="none" stroke="#176353" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>

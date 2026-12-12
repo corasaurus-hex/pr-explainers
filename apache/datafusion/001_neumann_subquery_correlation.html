@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An interactive design walkthrough of DataFusion's experimental top-down decorrelation branch.">
+  <meta name="theme-color" content="#f7f8f4">
+  <title>Top-down decorrelation in DataFusion</title>
+  <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css">
+  <script src="001_neumann_subquery_correlation/diagrams.js" defer></script>
+  <script src="001_neumann_subquery_correlation/walkthrough.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="wrap top-inner">
+    <a class="brand" href="../../index.html"><span class="brand-mark" aria-hidden="true">⋈</span> PR Explainers</a>
+    <nav aria-label="Page">
+      <a href="#walkthrough">Walkthrough</a><a href="#design">Design</a><a href="#review">Review map</a>
+    </nav>
+    <a class="snapshot" href="https://github.com/apache/datafusion/compare/1b458bb8325408a72d2ef6f757a35dd0b8954d3e...corasaurus-hex:cs--neumann-decorrelation">Branch diff ↗</a>
+  </div>
+</header>
+<main id="main">
+  <section class="hero wrap">
+    <div>
+      <div class="eyebrow"><span>Apache DataFusion</span><span class="separator" aria-hidden="true"></span><span>Branch design · 001</span></div>
+      <h1>Top-down<br>decorrelation<span class="period">.</span></h1>
+      <p class="hero-lead">A correlated subquery reads a value from an outer row. This experimental DataFusion branch can collect those values in a table, compute one answer per distinct key, and join the answers back to the original rows.</p>
+      <div class="hero-links"><a class="primary" href="#walkthrough">Follow the rows ↓</a><a class="secondary" href="#background">Read the SQL</a></div>
+    </div>
+    <figure class="hero-diagram">
+      <div class="binding-map"><img src="001_neumann_subquery_correlation/bindings.svg" width="580" height="342" fetchpriority="high" alt="Outer rows A and B both have key 1. They share a binding and each gets its own count of 2. C has key 2 and D has NULL. Both receive zero."></div>
+      <figcaption><div class="trace" role="group" aria-label="Highlight a path through the query" hidden><button type="button" data-lane="shared" aria-pressed="false">A + B</button><button type="button" data-lane="empty" aria-pressed="false">C</button><button type="button" data-lane="null" aria-pressed="false">D</button><button type="button" data-lane="all" aria-pressed="true">All rows</button></div><span class="trace-text" aria-live="polite">Four orders ask about three keys. Every order gets its own answer.</span></figcaption>
+      <details class="svg-toggle" data-svg="bindings"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/bindings.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/bindings@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
+    </figure>
+  </section>
+
+  <section class="work-section" id="walkthrough" aria-labelledby="walk-title">
+    <div class="wrap">
+      <div class="section-intro"><h2 id="walk-title">Follow the rows</h2><p>Pick a query and step through its rows. The animation models the rewrite with sample data checked against the branch.</p></div>
+      <div class="workbench" data-workbench>
+        <div class="examples" role="tablist" aria-label="Examples">
+          <button role="tab" id="tab-domain" aria-controls="scene" aria-selected="true" data-example="domain">Shared keys</button>
+          <button role="tab" id="tab-membership" aria-controls="scene" aria-selected="false" tabindex="-1" data-example="membership">IN and NULL</button>
+          <button role="tab" id="tab-demand" aria-controls="scene" aria-selected="false" tabindex="-1" data-example="demand">CASE</button>
+          <button role="tab" id="tab-order" aria-controls="scene" aria-selected="false" tabindex="-1" data-example="order">Top row per key</button>
+        </div>
+        <div class="work-main">
+          <div class="work-copy">
+            <div class="stage-count" data-stage-count>Step 1 of 5</div>
+            <h3 data-stage-title>Four orders ask for counts</h3>
+            <p data-stage-text>Each order asks how many distinct amounts appear on items with the same key, k. Orders A and B ask about key 1.</p>
+            <a class="work-source" data-stage-source href="#background">Read the SQL example</a>
+            <div class="stage-pills" role="group" data-stages aria-label="Steps"></div>
+          </div>
+          <div class="scene" id="scene" role="tabpanel" aria-labelledby="tab-domain" tabindex="0">
+            <div class="scene-header"><span data-scene-label>Current rows</span><span data-scene-note></span></div>
+            <div class="scene-body" data-scene>
+              <table class="data-grid"><caption>Outer input</caption><thead><tr><th>Row</th><th>k</th></tr></thead><tbody><tr><td>A</td><td>1</td></tr><tr><td>B</td><td>1</td></tr><tr><td>C</td><td>2</td></tr><tr><td>D</td><td>NULL</td></tr></tbody></table>
+            </div>
+          </div>
+        </div>
+        <div class="work-controls">
+          <div><button type="button" data-play>Play</button><button type="button" data-reset>Reset</button></div>
+          <div><button type="button" data-prev disabled>Back</button><button class="next" type="button" data-next>Next step</button></div>
+        </div>
+        <div class="visually-hidden" aria-live="polite" data-announcement></div>
+        <noscript><p class="noscript">Read the SQL and results below. Playback needs JavaScript.</p></noscript>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap reading">
+    <aside class="toc">
+      <nav aria-label="Chapters">
+        <div class="eyebrow">On this page</div>
+        <a href="#background">The SQL problem</a><a href="#today">The existing optimizer</a><a href="#design">Top-down rewrite</a><a href="#choices">Plan selection</a><a href="#contracts">Operator contracts</a><a href="#execution">Execution and transport</a><a href="#review">Review map</a><a href="#evidence">Evidence and limits</a><a href="#sources">Sources</a>
+      </nav>
+    </aside>
+    <article>
+      <section id="background">
+        <h2>What makes a subquery correlated?</h2>
+        <p>A <strong>subquery</strong> is a query inside another query. It is <strong>correlated</strong> when it refers to a column from an enclosing query. Here <code>i.k</code> belongs to the inner query and <code>o.k</code> comes from the current outer row.</p>
+        <pre class="code sql" data-query="1"><code>WITH orders(id, k) AS (
+  VALUES ('A', 1), ('B', 1), ('C', 2), ('D', NULL)
+), items(k, amount) AS (
+  VALUES (1, 10), (1, 20), (NULL, 99), (99, 8)
+)
+SELECT o.id, (
+  SELECT COUNT(DISTINCT i.amount)
+  FROM items AS i
+  WHERE i.k = o.k
+) AS n
+FROM orders AS o
+ORDER BY o.id;</code></pre>
+        <p>For A and B, the inner filter sees the same key and counts two amounts. C has no matches. D also has no matches because <code>NULL = NULL</code> evaluates to <strong>UNKNOWN</strong> and <code>WHERE</code> keeps rows only when the predicate is true.</p>
+        <p>The query returns <code>(A, 2), (B, 2), (C, 0), (D, 0)</code>. Each order needs exactly one count, even when there are no items to count.</p>
+        <p>You can read the subquery as a function of <code>o.k</code>. Calling that function for every order would repeat work for A and B.</p>
+        <p><strong>Decorrelation</strong>, also called <strong>unnesting</strong>, rewrites this dependency as relational operations such as joins and grouping. When evaluation can be shared, one result for key 1 is enough for both orders.</p>
+        <div class="inset">
+          <h3>What can we share?</h3>
+          <dl><dt>Binding</dt><dd>The tuple of outer values supplied to an inner query. The running example needs only <code>o.k</code>.</dd><dt>Binding domain</dt><dd>The table of distinct bindings for this computation. Here it contains <code>1</code>, <code>2</code>, and <code>NULL</code>.</dd><dt>Bag</dt><dd>A collection that retains repeated rows. The outer input is a bag. Even two identical orders would still get separate output rows.</dd></dl>
+        </div>
+      </section>
+
+      <section id="today">
+        <h2>How the existing optimizer rewrites subqueries</h2>
+        <p>At the <a href="https://github.com/apache/datafusion/blob/1b458bb8325408a72d2ef6f757a35dd0b8954d3e/datafusion/optimizer/src/optimizer.rs#L310-L327">Apache revision this branch starts from</a>, three optimizer rules handle different ways to use an inner query.</p>
+        <ul class="uses">
+          <li><strong>Predicate.</strong> In <code>WHERE EXISTS (…)</code>, a single match is enough. A semi join keeps an outer row once if it has any match.</li>
+          <li><strong>Scalar.</strong> An expression such as our count needs one value. A left join can preserve an order with no matching group, but the padded NULL needs correction when SQL requires zero.</li>
+          <li><strong>Lateral.</strong> A <code>LATERAL</code> relation in <code>FROM</code> can read a preceding input. Every matching row can contribute to the result.</li>
+        </ul>
+        <p>For a simple <code>EXISTS</code>, the optimizer can move <code>i.k = o.k</code> out of the inner filter and use it as a join condition. The shared <a href="https://github.com/apache/datafusion/blob/1b458bb8325408a72d2ef6f757a35dd0b8954d3e/datafusion/optimizer/src/decorrelate.rs"><code>PullUpCorrelatedExpr</code> logic</a> collects predicates and keeps the inner columns needed for that join.</p>
+        <p>The hard part is moving a predicate across an operator that changes the meaning of its input. If an aggregate receives the filtered input for each outer key, the rewrite must preserve what the aggregate does when that key has zero matches. A global <code>LIMIT</code> cannot describe a limit that originally applied inside each invocation.</p>
+        <div class="case-note">
+          <h3>What happened to the grand total?</h3>
+          <p>In <a href="https://github.com/apache/datafusion/issues/25519">issue #25519</a>, moving the key past <code>ROLLUP</code> changed whether a row existed. Try this small version on the branch with the experiment enabled.</p>
+          <pre class="code sql" data-query="7"><code>WITH orders(k) AS (VALUES (1), (2)),
+     items(k) AS (VALUES (1))
+SELECT o.k, EXISTS (
+  SELECT COUNT(*) FROM items i
+  WHERE i.k = o.k
+  GROUP BY ROLLUP(i.k)
+) AS has_group
+FROM orders o ORDER BY o.k;</code></pre>
+          <p><code>ROLLUP(i.k)</code> asks for one group per key and a grand total. Order 2 has no items, yet its grand total still exists. <code>EXISTS</code> must be true for both orders.</p>
+          <p>Adding a key to the empty grouping set turns the grand total into another per-key group. With no rows, that group vanishes. An optimizer can lose order 2 just by changing the grouping list.</p>
+        </div>
+        <p>To move a predicate safely, we need to know which operators depend on it and what the enclosing query can see. The branch collects those facts before choosing a rewrite. <a href="https://github.com/apache/datafusion/issues/5492">Read the upstream design discussion</a>.</p>
+      </section>
+
+      <section id="design">
+        <h2>What travels down the plan?</h2>
+        <p>Neumann and Kemper describe a <strong>dependent join</strong>. Its right side is a query that takes values from the left. For every left row, the result must behave as if the right side had run with just that row’s values.</p>
+        <p>The <a href="https://doi.org/10.18420/BTW2025-01">top-down algorithm</a> tracks those dependencies as it descends through the query. A nested query can need a grandparent’s key even if its parent never displays it. Knowing all the owners and uses before rewriting tells the parent which keys it must carry.</p>
+        <p>In this branch, a pass in the analyzer records each dependency alongside the logical plan. The analyzer checks a query and resolves its types before optimization. It runs when <code>enable_top_down_decorrelation</code> is on and the plan qualifies. The option is off by default. <a href="#evidence">Run it in a session</a>.</p>
+        <figure class="chapter-figure">
+          <img src="001_neumann_subquery_correlation/architecture.svg" width="540" height="394" loading="lazy" alt="After configured analyzer rules, the pass binds references, selects a route, rewrites and checks output. Set lowering and the executable check follow.">
+          <figcaption>The analyzer resolves and checks the logical plan. The usual optimizer can then simplify the joins, filters and groups it receives.</figcaption>
+          <details class="svg-toggle" data-svg="architecture"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/architecture.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/architecture@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
+        </figure>
+        <h3>1. Resolve who owns each value</h3>
+        <p>SQL name resolution attaches meaning to the reference while the enclosing scope is available. The <strong>owner</strong> identifies the operation and input where the value is available. The <strong>slot</strong> identifies its position there. Two columns named <code>k</code> can belong to different inputs or query blocks. Even a single plan object can occur on two inputs with different bindings.</p>
+        <details class="code-details"><summary>Read the dependency record</summary><pre class="code"><code data-rust="dependency"></code></pre><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation.rs#L216-L225">View the surrounding Rust</a></details>
+        <p><code>BindingIndex</code> records the dependencies and access sites. <code>OutputMap</code> tracks which rewritten slots hold the public output and which represent a binding. This lets a child project or reorder fields without asking later operators to recover identity from a display name. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation.rs#L125-L278">Read the binding and output types</a>.</p>
+
+        <details class="code-details"><summary>Follow two columns named k through a nested query</summary>
+          <p>Only order 1 has an allowed item. The innermost filter reads <code>i.k</code> from its parent and <code>o.k</code> from its grandparent.</p>
+          <pre class="code sql" data-query="8"><code>WITH orders(k) AS (VALUES (1), (2)),
+     items(k) AS (VALUES (10), (20)),
+     allowed(order_k, item_k) AS (VALUES (1, 10))
+SELECT o.k FROM orders o
+WHERE EXISTS (
+  SELECT 1 FROM items i
+  WHERE EXISTS (
+    SELECT 1 FROM allowed a
+    WHERE a.order_k = o.k
+      AND a.item_k = i.k
+  )
+)
+ORDER BY o.k;</code></pre>
+          <p>The middle query returns the constant 1. It still needs to carry the order key down to the inner query. The branch’s logical plan first groups by the order key, then groups by the pair of order and item keys.</p>
+          <p>The only allowed pair is <code>(1, 10)</code>. It keeps order 1. If both references resolved to the nearer <code>i.k</code>, neither 10 nor 20 could match <code>a.order_k = 1</code>, and we’d lose that order.</p>
+        </details>
+        <h3>2. Preserve the consumer’s contract</h3>
+        <p>The <strong>consumer</strong> is the part of the outer query that uses the inner rows. For a scalar, zero rows give NULL, one row gives its value and a second row is an error. That second row counts even if its value is NULL.</p>
+        <p>An <code>EXISTS</code> consumer can stop at the first row. A comparison like <code>IN</code> can leave a three-valued result called a <strong>mark</strong> on each outer row. A lateral join can need every match.</p>
+        <details class="code-details"><summary>Compare the four consumers in Rust</summary><pre class="code"><code data-rust="consumer"></code></pre><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/consumer.rs#L20-L25">View the surrounding Rust</a></details>
+        <p>The consumer also determines which fields matter and how much input is needed to decide. A select-list expression can be irrelevant to a plain <code>EXISTS</code>. The same expression becomes relevant inside an <code>INTERSECT</code> when the comparison affects whether a row remains. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/consumer.rs#L20-L80">Read <code>Consumer</code> and <code>RightDemand</code></a>.</p>
+
+        <h3>3. Carry the binding only where it is needed</h3>
+        <p>Start at the count. Does anything below it read <code>o.k</code>? Yes, the filter does. Go down one more level. Reading <code>items</code> itself needs no outer value. That boundary is where <code>Frontier::rewrite</code> can attach the domain.</p>
+        <figure class="chapter-figure">
+          <img src="001_neumann_subquery_correlation/traversal.svg" width="540" height="402" loading="lazy" alt="The count and filter depend on the outer key. Attach keys at the independent items input. On the return path filter by key, count and fill missing counts.">
+          <figcaption>Read down the left side and up the right. The arrows follow the optimizer’s traversal. The engine can choose a different order to execute the resulting joins.</figcaption>
+          <details class="svg-toggle" data-svg="traversal"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/traversal.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/traversal@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
+        </figure>
+        <p>Conceptually the independent input pairs with each binding. The filter then compares local columns. An optimizer can combine that cross join and filter into an equality join. In the running query, the physical plan uses a hash join.</p>
+        <details class="code-details"><summary>See the exact condition for attaching the domain</summary><pre class="code"><code data-rust="frontier"></code></pre><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1025-L1038">View the surrounding Rust</a></details>
+        <h3>4. Bring back the missing answers</h3>
+        <p>Only key 1 survives the filter. Grouping the two matching items produces a single row, <code>(1, 2)</code>. We owe two more answers.</p>
+        <p>The branch <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L289-L370">adds a presence marker</a> to every real group and left joins the groups to the domain. If the marker is missing, it asks the aggregate what it returns on zero rows. A real group whose aggregate value happens to be NULL still has its marker.</p>
+        <details class="code-details"><summary>See how DataFusion supplies zero rows</summary><pre class="code"><code data-rust="empty"></code></pre><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L335-L350">View the surrounding Rust</a></details>
+        <p>That leaves the three binding results <code>(1, 2)</code>, <code>(2, 0)</code> and <code>(NULL, 0)</code>. The final join restores the four orders. Key 1 goes to A and B. Order D gets the count for the NULL binding.</p>
+        <div class="inset"><h3>Why does NULL match on the way back?</h3>
+        <p>The filter asks whether an item qualifies. <code>NULL = NULL</code> is UNKNOWN, so D has no qualifying items.</p>
+        <p>The return join asks who owns the answer we already computed. <code>NULL IS NOT DISTINCT FROM NULL</code> is true. Otherwise D could lose its zero and get a padded NULL.</p></div>
+        <details class="code-details"><summary>Compare with an equivalent SQL rewrite</summary>
+          <p>This query is executable. It spells out the <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L77-L145">shared input and binding domain</a> as named queries, or common table expressions (CTEs). <code>COALESCE</code> works here because a real <code>COUNT</code> is never NULL. The marker lets the general rewrite handle aggregates that can return NULL.</p>
+          <pre class="code sql" data-query="5"><code>WITH orders(id, k) AS (
+  VALUES ('A', 1), ('B', 1), ('C', 2), ('D', NULL)
+), items(k, amount) AS (
+  VALUES (1, 10), (1, 20), (NULL, 99), (99, 8)
+), bindings AS (
+  SELECT DISTINCT k FROM orders
+), counts AS (
+  SELECT d.k, COUNT(DISTINCT i.amount) AS n
+  FROM bindings d JOIN items i ON i.k = d.k
+  GROUP BY d.k
+), answers AS (
+  SELECT d.k, COALESCE(c.n, 0) AS n
+  FROM bindings d LEFT JOIN counts c
+    ON c.k IS NOT DISTINCT FROM d.k
+)
+SELECT o.id, a.n
+FROM orders o JOIN answers a
+  ON o.k IS NOT DISTINCT FROM a.k
+ORDER BY o.id;</code></pre>
+          <p>Both versions return <code>(A, 2), (B, 2), (C, 0), (D, 0)</code>.</p>
+        </details>
+        <details class="code-details"><summary>Inspect the three joins in the physical plan</summary>
+          <p>Run <code>EXPLAIN</code> on the <a href="#background">original query</a> with the option on. These are the three <code>HashJoinExec</code> lines from a four-partition run, in the order the plan prints them.</p>
+          <pre class="code"><code>HashJoinExec: mode=CollectLeft, join_type=Left, on=[(k@1, __datafusion_binding_5@1)], NullsEqual: true
+  HashJoinExec: mode=CollectLeft, join_type=Left, on=[(__datafusion_binding_2@0, __datafusion_binding_5@0)], NullsEqual: true
+    HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(__datafusion_binding_2@0, k@0)], projection=[amount@2, __datafusion_binding_2@0]</code></pre>
+          <p>Read up from the inner join. It applies the item predicate. The next join restores missing groups. The outermost one restores orders. Both left joins show <code>NullsEqual: true</code>. Generated names and join strategies can vary.</p>
+        </details>
+      </section>
+
+      <section id="choices">
+        <h2>When can the optimizer skip the domain?</h2>
+        <p>The general plan stores the outer input so it can read it twice. One reader builds the distinct keys, which are also stored for reuse. The other keeps all the original rows for the return join. Some queries can avoid both materializations.</p>
+        <h3>Can an existing column carry the key?</h3>
+        <p>With <code>i.k = o.k</code> on equal types, a matching item already carries the requested value. A positive <code>EXISTS</code> filter can sometimes use a semi join directly.</p>
+        <p>Change the condition to <code>i.k = o.k OR i.amount = 10</code>. An item can now qualify for an order whose key it doesn’t carry. A cast that collapses distinct values or a join that pads the key with NULL can also invalidate the substitution.</p>
+        <h3>Is it safe to compute extra groups?</h3>
+        <p>Replace <code>COUNT(DISTINCT i.amount)</code> with <code>COUNT(*)</code>. For an eligible scalar, DataFusion can group the items by key first, then left join orders to the counts. It can compute a group for key 99 even though no order asks for it.</p>
+        <p>That extra work is observable if evaluating the aggregate’s input can fail. The branch checks the equality, the scalar’s row bound, the absence of guards, and whether the arguments and filters can run safely for the extra rows. The aggregate must opt in through <code>supports_eager_grouping()</code>. The running query’s <code>DISTINCT</code> rules this shortcut out.</p>
+        <h3>Will grouping everything pay off?</h3>
+        <p>After those checks, an estimate influences cost. The branch keeps the domain if either row estimate is missing or if the inner estimate exceeds twice the outer estimate. This is a heuristic. Ten thousand orders can share one key.</p>
+        <p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/equality.rs#L42-L152">Eligibility and estimate</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L206-L249">Left join and empty result</a> · <a href="#evidence">Measured tradeoffs</a></p>
+      </section>
+
+      <section id="contracts">
+        <h2>What each operator has to preserve</h2>
+        <p>Pick one binding and ignore the rest. The rows for that binding must agree with running the original operator on its own input. Which mistakes would a reviewer see?</p>
+        <div class="contract-grid">
+          <div><h3>Aggregation and grouping sets</h3><p>An ungrouped aggregate produces one row on empty input. <code>COUNT</code> is zero and <code>SUM</code> typically returns NULL. The rewrite needs the result of the empty accumulator. For grouping sets it also preserves each visible set, including repeated empty sets. A hidden key must leave the bits returned by <code>GROUPING()</code> alone. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L177-L378">Aggregate rewrite</a>.</p></div>
+          <div><h3>Membership</h3><p><code>IN</code> can be TRUE, FALSE or UNKNOWN. <code>NOT IN</code> negates that result and UNKNOWN stays UNKNOWN. With an empty right side, even <code>NULL IN (…)</code> is FALSE. For <code>ANY</code>, one true comparison decides the result. For <code>ALL</code>, one false comparison does. An unknown comparison alone decides neither. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L312-L431">Mark consumer</a>.</p></div>
+          <div><h3>Set operations</h3><p>Apply the set operation within each binding. If a value occurs three times on the left and twice on the right, <code>EXCEPT ALL</code> keeps one copy and <code>INTERSECT ALL</code> keeps two. A visible duplicate and a repeated outer binding count at different stages. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/sets.rs">Set rewrite</a>.</p></div>
+          <div><h3>Joins and ordered operators</h3><p>A left join fills missing right columns with NULL. Moving a filter past that join can discard the padded row. Windows, <code>DISTINCT ON</code> and ordered limits each need a separate input per binding. A sorted limit has to choose its winner within that input. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/joins.rs">Join rewrite</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/ordered.rs">Ordered operators</a>.</p></div>
+          <div><h3>Materialized CTEs and recursion</h3><p>A named query, or common table expression (CTE), can have multiple readers. A materialized producer and its readers must agree on the owning binding or occurrence. In recursion, the active keys belong to the current iteration. An aggregate over an empty recursive input can otherwise revive a binding that had finished. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/sharing.rs">CTE and recursive rewrites</a>.</p></div>
+          <div><h3>Volatility and row-dependent functions</h3><p>Two rows with equal keys can still call a volatile function separately. For certain observable uses, the branch adds a row number to distinguish equal occurrences. A table function like <code>UNNEST</code> can produce several rows per input. The rewrite must preserve each input’s expansion and any requested row numbering. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/table_functions.rs">Table-function lowering</a>.</p></div>
+        </div>
+        <details class="code-details" id="membership-sql"><summary>Try three membership results in one query</summary>
+          <pre class="code sql" data-query="3"><code>WITH probes(k, v) AS (
+  VALUES (1, 1), (2, 2), (3, NULL)
+), choices(k, v) AS (
+  VALUES (1, 1), (1, NULL), (2, 1), (2, NULL)
+)
+SELECT p.k,
+       p.v IN (SELECT c.v FROM choices c WHERE c.k = p.k) AS hit,
+       p.v NOT IN (SELECT c.v FROM choices c WHERE c.k = p.k) AS miss
+FROM probes p ORDER BY p.k;</code></pre>
+          <p>For key 1 a match wins, so the pair is TRUE and FALSE. Key 2 misses but has a NULL candidate, so both results are UNKNOWN. Key 3 has no candidates, so its NULL probe gives FALSE and TRUE. A filter on <code>miss</code> would keep only key 3.</p>
+        </details>
+        <details class="code-details" id="order-sql"><summary>Try a separate LIMIT for each key</summary>
+          <pre class="code sql" data-query="4"><code>WITH items(k, amount) AS (
+  VALUES (1, 10), (1, 20), (2, 7), (2, 12)
+)
+SELECT o.k, (
+  SELECT i.amount FROM items i
+  WHERE i.k = o.k
+  ORDER BY i.amount DESC
+  LIMIT 1
+) AS best
+FROM (VALUES (1), (2)) AS o(k)
+ORDER BY o.k;</code></pre>
+          <p>The two winners are 20 and 12. A global limit would leave only 20. The <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/ordered.rs#L479-L528">ranked rewrite</a> numbers rows inside each binding, so both winners are row number 1.</p>
+        </details>
+      </section>
+
+      <section id="execution">
+        <h2>When evaluation itself is observable</h2>
+        <p><strong>Demand</strong> describes which rows and subqueries have to execute, and how far the inner input has to be read. A scalar with two rows should raise an error when needed. A scalar under an unselected arm can stay unevaluated.</p>
+        <pre class="code sql" data-query="2"><code>WITH items(k, v) AS (VALUES (1, 10), (1, 20), (2, 7))
+SELECT o.k,
+       CASE WHEN o.k = 2
+            THEN (SELECT i.v FROM items AS i WHERE i.k = o.k)
+       END AS v
+FROM (VALUES (1), (2)) AS o(k)
+ORDER BY o.k;</code></pre>
+        <div class="switcher" hidden>
+          <div class="choice" role="group" aria-label="Choose which key needs a scalar">
+            <button type="button" aria-pressed="true" data-guard="2">WHEN o.k = 2</button>
+            <button type="button" aria-pressed="false" data-guard="1">WHEN o.k = 1</button>
+          </div>
+          <output aria-live="polite" class="case-result"></output>
+        </div>
+        <p>The condition on <code>o.k</code> is the <strong>guard</strong>. With <code>o.k = 2</code>, the scalar runs only for the second row. Switch the guard to <code>o.k = 1</code> and it has two rows, 10 and 20. DataFusion raises <code>Scalar subquery returned more than one row</code>.</p>
+        <figure class="chapter-figure">
+          <img src="001_neumann_subquery_correlation/demand.svg" width="540" height="278" loading="lazy" alt="With the original guard, key 1 skips the scalar and gets NULL. Key 2 selects the one row containing 7.">
+          <figcaption>Only key 2 requests a scalar. The two candidates for key 1 cause no error.</figcaption>
+          <details class="svg-toggle" data-svg="demand"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/demand.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/demand@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
+        </figure>
+        <h3>How much work can happen early?</h3>
+        <p>When the input is repeatable and safe to evaluate, a lookup can remember whether a key has one candidate or several. If there’s just one, it keeps the value. That small summary lets the engine delay a cardinality error until something actually requests the key.</p>
+        <p>A candidate expression that can fail needs stronger protection. Suppose the skipped row divides by zero. Delaying the row-count check won’t help if evaluating the candidate has already raised the division error.</p>
+        <p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L125-L245">Guarded lowering</a> checks the captured columns and supported inputs. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/physical-plan/src/scalar_subquery/demand.rs#L415-L558"><code>ScalarDemandExec</code></a> handles selected uses. An eligible <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/physical-plan/src/scalar_subquery/lookup.rs#L35-L131"><code>ScalarLookupExec</code></a> can build a lookup and retains a fallback plan.</p>
+        <h3>What if the general rewrite doesn’t apply?</h3>
+        <p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L139-L200">The analyzer distinguishes three routes</a>. A bounded plan can use the general traversal. A restricted equality case can become a streaming join. Otherwise the pass may leave the plan for downstream rules after inlining correlated CTEs.</p>
+        <p>Some dependencies make that last choice unsafe. For example, a nearer scope can shadow the true outer column. If the pass can’t preserve that binding, it returns <code>No scope-preserving plan for a shadowed outer reference</code>. Dependent execution covers selected shapes. It cannot execute arbitrary correlated SQL.</p>
+        <h3>The contract crosses transport boundaries</h3>
+        <p>The SQL unparser turns a plan back into SQL. It needs the arguments that produced a table-function scan. <code>range(1, 2)</code> and <code>range(2, 3)</code> must remain distinguishable through planning and rendering.</p>
+        <p>Protobuf and Substrait introduce another boundary. When a plan uses an extension, the receiving side needs a way to reconstruct its semantics. A SQL round trip alone says nothing about whether a different consumer can decode that extension.</p>
+        <p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/catalog/src/default_table_source.rs">Table-function source</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/sql/src/unparser/plan.rs#L2231-L2254">SQL unparser</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/substrait/src/logical_plan/consumer/substrait_consumer.rs">Substrait consumer</a>.</p>
+      </section>
+
+      <section id="review">
+        <h2>Where to start in the branch</h2>
+        <p>Review one invariant at a time. Start with how the plan remembers an outer reference, then follow where that value is introduced and how the original schema is restored. Each link below pins the file to the reviewed branch snapshot.</p>
+        <ol class="review-list">
+          <li><div><h3>Binding and analyzer entry</h3><p>Which query block and input slot supply the value? When does the new pass run relative to type coercion, set lowering and executable validation?</p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/analyzer/mod.rs#L145-L190">Analyzer entry</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation.rs#L81-L104">Pass entry</a></div></li>
+          <li><div><h3>One complete domain rewrite</h3><p>Trace domain construction, the recursive traversal, and the join that restores outer multiplicity. Check that private slots do not become public output.</p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L77-L145">Domain construction</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L975-L1040">Traversal</a></div></li>
+          <li><div><h3>One operator and its regression test</h3><p>Changing which rows reach an aggregate is easy to spot with a missing binding, a duplicate outer key and an empty grouping set. Follow the output assertion as well as the plan shape.</p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L239-L370">Aggregate law</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/core/tests/top_down_decorrelation/aggregates.rs">Aggregate tests</a></div></li>
+          <li><div><h3>Physical decisions and interchange</h3><p>Check where work starts under <code>CASE</code>, how the memory pool accounts for shared buffers, and which representations preserve an observable contract across round-trips.</p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/physical-plan/src/scalar_subquery/lookup.rs">Scalar lookup</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/physical-plan/src/materialized_cte.rs">Materialization and spill</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/sqllogictest/test_files/decorrelation_issues.slt">Issue replay fixture</a></div></li>
+        </ol>
+        <details class="code-details"><summary>Read the output mapping in Rust</summary><pre class="code"><code data-rust="output"></code></pre><p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation.rs#L161-L184">Open the surrounding source</a>.</p></details>
+        <details class="code-details"><summary>Read the analyzer handoff in Rust</summary><pre class="code"><code data-rust="analyzer"></code></pre><p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/analyzer/mod.rs#L165-L185">Open the surrounding source</a>.</p></details>
+      </section>
+
+      <section id="evidence">
+        <h2>Evidence and limits</h2>
+        <p>In a SQL session built from this branch, the option defaults to <code>false</code>. Enable it for the session before running the examples. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/common/src/config.rs#L1637-L1640">Configuration default</a>.</p>
+        <pre class="code sql"><code>SET datafusion.optimizer.enable_top_down_decorrelation = true;</code></pre>
+        <p>Run the <a href="#background">counting query</a>. For the plan, put <code>EXPLAIN</code> before <code>WITH</code> and look for <code>MaterializedCte</code> and the two NULL-safe joins. When you’re done, reset the option.</p>
+        <pre class="code sql"><code>RESET datafusion.optimizer.enable_top_down_decorrelation;</code></pre>
+        <div class="evidence-pair">
+          <div><span class="metric">127</span><h3>Archived result queries</h3><p>Matched expected results with the option enabled, both directly and after SQL round-tripping, across four batch and partition layouts. Three EXPLAIN controls ran through the native EXPLAIN path.</p></div>
+          <div><span class="metric">76.7 → 12.9 <small>ms</small></span><h3>One grouped COUNT</h3><p>Median execution time before and after the grouping shortcut, with the option on in both runs. Five local trials per variant used the unoptimized CI profile and checked all 16,384 output rows.</p></div>
+        </div>
+        <p>The measured query counts items for 16,384 outer rows against 32,768 inner rows. Each outer row carries a wide, precomputed string. The <a href="https://github.com/corasaurus-hex/datafusion/compare/6cf1bbae80868b9a8d7659d8af04b89a52a6a016...0d077eb96ef68201171621f2784996a5c4669c13">grouping change</a> avoids materializing that payload for this query. With the option off, the same workload took 12.9 ms. A separate control asked for a small fraction of the available keys, so it kept the domain. Its six queries, including setup, went from 118 to 121 ms over three trials per version.</p>
+        <h3>What did the branch runs cover?</h3>
+        <p>Local validation ran with the feature compiled off by default and again with it compiled on by default. Both builds passed 14,083 Rust tests, 318 native SQL files, 456 doctests and the supported 164-file SQL unparser suite.</p>
+        <p>A separate, finite interpreter computes expected results directly. Comparing bags catches dropped duplicates. Checking NULLs and demanded errors catches cases where a plausible set of values still violates SQL. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/core/tests/top_down_decorrelation/oracle.rs">Independent model</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/core/tests/top_down_decorrelation.rs">Integration tests</a>.</p>
+        <p>In the archive replay with the option off, 92 archived result queries matched, 12 returned different rows, and 23 returned errors. These are results for a selected corpus of past failures. They don’t estimate how often ordinary queries fail.</p>
+        <p>Five cases involving distinct table-function arguments improved in both modes after scan identity began retaining those arguments. <a href="https://github.com/apache/datafusion/issues/27535">Table-function issue</a>.</p>
+      </section>
+
+      <section id="sources">
+        <h2>Where the ideas come from</h2>
+        <ul class="reading-list">
+          <li><strong>Neumann and Kemper, 2015.</strong> The dependent join expresses that the right relation needs values from the left. A duplicate-free domain lets the engine evaluate bindings together while a final join restores the original bag. <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2015.pdf">Unnesting Arbitrary Queries</a>.</li>
+          <li><strong>Neumann’s 2025 algorithm and formalization.</strong> The top-down approach addresses dependent operators that cross nested scopes. The formalization specifies an algebra and proves its rewrite laws within that model. DataFusion still needs separate implementation checks for SQL evaluation, effects and physical behavior. <a href="https://doi.org/10.18420/BTW2025-01">Improving Unnesting of Complex Queries</a> · <a href="https://arxiv.org/abs/2412.04294v2">A Formalization of Top-Down Unnesting</a>.</li>
+          <li><strong>DuckDB and Calcite.</strong> DuckDB’s 2025 change translates nested subqueries to logical operators before a single decorrelation pass. Calcite recommends lowering subqueries to forms such as a mark correlate first. This branch records the dependencies in a separate index over DataFusion’s plan. <a href="https://github.com/duckdb/duckdb/pull/17294">DuckDB #17294</a> · <a href="https://calcite.apache.org/javadocAggregate/org/apache/calcite/sql2rel/TopDownGeneralDecorrelator.html">Calcite API</a>.</li>
+          <li><strong>DataFusion.</strong> The design discussion supplies context and the wrong-result issues supply test cases. The source links pin the experiment to <code>0d077eb96</code>. The comparison follows the branch tip. <a href="https://github.com/apache/datafusion/issues/5492">Framework discussion</a> · <a href="https://github.com/apache/datafusion/issues/26672">Wrong-result tracker</a> · <a href="https://github.com/apache/datafusion/compare/1b458bb8325408a72d2ef6f757a35dd0b8954d3e...corasaurus-hex:cs--neumann-decorrelation">Branch compare</a>.</li>
+        </ul>
+      </section>
+    </article>
+  </div>
+</main>
+<footer><div class="wrap"><a href="#top">Back to top</a><span>Apache DataFusion excerpts · <a href="001_neumann_subquery_correlation/datafusion-license.txt">Apache-2.0</a> · <a href="001_neumann_subquery_correlation/datafusion-notice.txt">Notice</a></span><span>Source snapshot <a href="https://github.com/corasaurus-hex/datafusion/commit/0d077eb96ef68201171621f2784996a5c4669c13">0d077eb96</a></span><a href="https://github.com/corasaurus-hex/pr-explainers">Explainer source</a></div></footer>
+</body>
+</html>

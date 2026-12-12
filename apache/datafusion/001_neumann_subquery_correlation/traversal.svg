@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="402" viewBox="0 0 540 402" role="img" aria-labelledby="traversal-title traversal-desc">
+  <title id="traversal-title">One traversal through the counting query</title>
+  <desc id="traversal-desc">The active key moves down through the aggregate and filter. Items can be read independently. Attach the domain there, filter and count by key, complete missing counts and return the answers.</desc>
+  <style>
+    text {font:20px Arial,sans-serif;fill:#14283d}
+    .stage {font-weight:bold;fill:#176353;font-size:18px}
+    .verb {font-weight:bold}
+    .mono {font:19px Menlo,monospace}
+    path {fill:none;stroke:#176353;stroke-linecap:round;stroke-linejoin:round;stroke-width:3}
+  </style>
+  <rect width="540" height="402" rx="12" fill="#e5eeea"/>
+  <text class="stage" x="22" y="34">DOWN · FIND USES</text>
+  <text class="stage" x="292" y="34">UP · RETURN ROWS</text>
+  <g fill="white">
+    <rect x="18" y="53" width="232" height="69" rx="8"/>
+    <rect x="18" y="153" width="232" height="69" rx="8"/>
+    <rect x="18" y="253" width="232" height="69" rx="8"/>
+    <rect x="290" y="253" width="232" height="69" rx="8"/>
+    <rect x="290" y="153" width="232" height="69" rx="8"/>
+    <rect x="290" y="53" width="232" height="69" rx="8" fill="#c7fa89"/>
+  </g>
+  <path d="M134 122v26m-6-6 6 6 6-6 M134 222v26m-6-6 6 6 6-6 M134 322v36h272v-31m-6 6 6-6 6 6 M406 253v-26m-6 6 6-6 6 6 M406 153v-26m-6 6 6-6 6 6"/>
+  <text class="verb" x="34" y="81">Count</text><text x="34" y="107">Input needs k</text>
+  <text class="verb" x="34" y="181">Filter</text><text class="mono" x="34" y="207">i.k = o.k</text>
+  <text class="verb" x="34" y="281">Read items</text><text x="34" y="307">Independent of k</text>
+  <text x="270" y="386" text-anchor="middle" class="verb">Attach the binding domain</text>
+  <text class="verb" x="306" y="281">Filter by key</text><text x="306" y="307">2 matching items</text>
+  <text class="verb" x="306" y="181">Count by key</text><text x="306" y="207">1 populated group</text>
+  <text class="verb" x="306" y="81">Fill missing counts</text><text x="306" y="107">3 binding results</text>
+</svg>

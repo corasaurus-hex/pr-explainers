@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="394" viewBox="0 0 540 394" role="img" aria-labelledby="architecture-title architecture-desc">
+  <title id="architecture-title">Where the analyzer rewrites a plan</title>
+  <desc id="architecture-desc">After configured rules run, the enabled pass indexes the bindings, selects an eligible route, rewrites and lowers guarded uses, then checks the output. The analyzer lowers set operations and checks the plan before optimization.</desc>
+  <style>
+    text {font:20px Arial,sans-serif;fill:#14283d}
+    .tag {fill:#c7fa89;font-size:17px;font-weight:bold;letter-spacing:1px}
+    .action {font-weight:bold;fill:#145d50}
+    .before {fill:#fff;font-weight:bold}
+  </style>
+  <rect width="540" height="394" rx="12" fill="#13283c"/>
+  <text x="30" y="39" class="before">Configured analyzer rules</text>
+  <rect x="18" y="60" width="504" height="244" rx="10" fill="#214359"/>
+  <text x="34" y="89" class="tag">TOP-DOWN PASS · WHEN APPLICABLE</text>
+  <g fill="#f5f9f6">
+    <rect x="32" y="106" width="476" height="41" rx="6"/>
+    <rect x="32" y="154" width="476" height="41" rx="6"/>
+    <rect x="32" y="202" width="476" height="41" rx="6"/>
+    <rect x="32" y="250" width="476" height="41" rx="6"/>
+  </g>
+  <text x="46" y="134" class="action">Bind</text><text x="155" y="134">Identify owners and uses</text>
+  <text x="46" y="182" class="action">Select</text><text x="155" y="182">Check which route applies</text>
+  <text x="46" y="230" class="action">Rewrite</text><text x="155" y="230">Carry keys, lower guarded uses</text>
+  <text x="46" y="278" class="action">Check</text><text x="155" y="278">Verify the public output</text>
+  <path d="M488 25v43m-7-7 7 7 7-7 M488 291v44m-7-7 7 7 7-7" fill="none" stroke="#c7fa89" stroke-width="3" stroke-linejoin="round"/>
+  <text x="30" y="341" class="before">Set lowering and executable check</text>
+  <text x="30" y="374" style="fill:#c7fa89">Then ordinary logical optimization</text>
+</svg>
