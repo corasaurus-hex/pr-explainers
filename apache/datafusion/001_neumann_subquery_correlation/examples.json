@@ -610,6 +610,299 @@
           null
         ]
       ]
+    },
+    {
+      "name": "Per-customer check with one order",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben')\n), orders(buyer) AS (\n  VALUES ('Ada')\n)\nSELECT name\nFROM customers\nWHERE EXISTS (\n  SELECT 1\n  FROM orders\n  WHERE orders.buyer = customers.name\n)\nORDER BY name;",
+      "rows": [
+        [
+          "Ada"
+        ]
+      ]
+    },
+    {
+      "name": "Any order in the table with one order",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben')\n), orders(buyer) AS (\n  VALUES ('Ada')\n)\nSELECT name\nFROM customers\nWHERE EXISTS (\n  SELECT 1\n  FROM orders\n)\nORDER BY name;",
+      "rows": [
+        [
+          "Ada"
+        ],
+        [
+          "Ben"
+        ]
+      ]
+    },
+    {
+      "name": "Per-customer check with two orders",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben')\n), orders(buyer) AS (\n  VALUES ('Ada'), ('Ada')\n)\nSELECT name\nFROM customers\nWHERE EXISTS (\n  SELECT 1\n  FROM orders\n  WHERE orders.buyer = customers.name\n)\nORDER BY name;",
+      "rows": [
+        [
+          "Ada"
+        ]
+      ]
+    },
+    {
+      "name": "Any order in the table with two orders",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben')\n), orders(buyer) AS (\n  VALUES ('Ada'), ('Ada')\n)\nSELECT name\nFROM customers\nWHERE EXISTS (\n  SELECT 1\n  FROM orders\n)\nORDER BY name;",
+      "rows": [
+        [
+          "Ada"
+        ],
+        [
+          "Ben"
+        ]
+      ]
+    },
+    {
+      "name": "JOIN with two matches",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben')\n), orders(buyer) AS (\n  VALUES ('Ada'), ('Ada')\n)\nSELECT name\nFROM customers\nJOIN orders\n  ON orders.buyer = customers.name;",
+      "rows": [
+        [
+          "Ada"
+        ],
+        [
+          "Ada"
+        ]
+      ]
+    },
+    {
+      "name": "LEFT SEMI JOIN with two matches",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben')\n), orders(buyer) AS (\n  VALUES ('Ada'), ('Ada')\n)\nSELECT name\nFROM customers\nLEFT SEMI JOIN orders\n  ON orders.buyer = customers.name;",
+      "rows": [
+        [
+          "Ada"
+        ]
+      ]
+    },
+    {
+      "name": "Customers without orders",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name\nFROM customers\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders\n  WHERE orders.buyer = customers.name\n)\nORDER BY name;",
+      "rows": [
+        [
+          "Ben"
+        ]
+      ]
+    },
+    {
+      "name": "Keep a yes or no for each customer",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name, EXISTS (\n  SELECT 1 FROM orders\n  WHERE orders.buyer = customers.name\n) AS ordered\nFROM customers\nORDER BY name;",
+      "rows": [
+        [
+          "Ada",
+          "true"
+        ],
+        [
+          "Ben",
+          "false"
+        ],
+        [
+          "Cy",
+          "true"
+        ]
+      ]
+    },
+    {
+      "name": "Count each customer’s orders",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name, (\n  SELECT COUNT(*) FROM orders\n  WHERE orders.buyer = customers.name\n) AS purchases\nFROM customers\nORDER BY name;",
+      "rows": [
+        [
+          "Ada",
+          "2"
+        ],
+        [
+          "Ben",
+          "0"
+        ],
+        [
+          "Cy",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "Total spending",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name, (\n  SELECT SUM(amount) FROM orders\n  WHERE orders.buyer = customers.name\n) AS spent\nFROM customers\nORDER BY name;",
+      "rows": [
+        [
+          "Ada",
+          "40"
+        ],
+        [
+          "Ben",
+          null
+        ],
+        [
+          "Cy",
+          "20"
+        ]
+      ]
+    },
+    {
+      "name": "Paid exactly 20",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name, 20 IN (\n  SELECT amount FROM orders\n  WHERE orders.buyer = customers.name\n) AS paid_20\nFROM customers\nORDER BY name;",
+      "rows": [
+        [
+          "Ada",
+          "false"
+        ],
+        [
+          "Ben",
+          "false"
+        ],
+        [
+          "Cy",
+          "true"
+        ]
+      ]
+    },
+    {
+      "name": "Exclude 20 with a missing amount",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20),\n         ('Ada', NULL)\n)\nSELECT name, 20 NOT IN (\n  SELECT amount FROM orders\n  WHERE orders.buyer = customers.name\n) AS never_paid_20\nFROM customers\nORDER BY name;",
+      "rows": [
+        [
+          "Ada",
+          null
+        ],
+        [
+          "Ben",
+          "true"
+        ],
+        [
+          "Cy",
+          "false"
+        ]
+      ]
+    },
+    {
+      "name": "At least one purchase or every purchase",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name,\n  25 > ANY (\n    SELECT amount FROM orders\n    WHERE orders.buyer = customers.name\n  ) AS above_some,\n  25 > ALL (\n    SELECT amount FROM orders\n    WHERE orders.buyer = customers.name\n  ) AS above_all\nFROM customers\nORDER BY name;",
+      "rows": [
+        [
+          "Ada",
+          "true",
+          "false"
+        ],
+        [
+          "Ben",
+          "false",
+          "true"
+        ],
+        [
+          "Cy",
+          "true",
+          "true"
+        ]
+      ]
+    },
+    {
+      "name": "Orders above the buyer’s average",
+      "sql": "WITH orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT o.buyer, o.amount\nFROM orders AS o\nWHERE o.amount > (\n  SELECT AVG(i.amount) FROM orders AS i\n  WHERE i.buyer = o.buyer\n)\nORDER BY o.buyer, o.amount;",
+      "rows": [
+        [
+          "Ada",
+          "30"
+        ]
+      ]
+    },
+    {
+      "name": "Count larger purchases by the same buyer",
+      "sql": "WITH orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT o.buyer, o.amount, (\n  SELECT COUNT(*) FROM orders AS i\n  WHERE i.buyer = o.buyer\n    AND i.amount > o.amount\n) AS larger\nFROM orders AS o\nORDER BY o.buyer, o.amount;",
+      "rows": [
+        [
+          "Ada",
+          "10",
+          "1"
+        ],
+        [
+          "Ada",
+          "30",
+          "0"
+        ],
+        [
+          "Cy",
+          "20",
+          "0"
+        ]
+      ]
+    },
+    {
+      "name": "Second largest order per customer",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name, (\n  SELECT amount FROM orders\n  WHERE orders.buyer = customers.name\n  ORDER BY amount DESC\n  LIMIT 1 OFFSET 1\n) AS second_amount\nFROM customers\nORDER BY name;",
+      "rows": [
+        [
+          "Ada",
+          "10"
+        ],
+        [
+          "Ben",
+          null
+        ],
+        [
+          "Cy",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "Show every purchase and keep nonbuyers",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT c.name, purchase.amount\nFROM customers AS c\nLEFT JOIN LATERAL (\n  SELECT amount FROM orders\n  WHERE orders.buyer = c.name\n) AS purchase ON TRUE\nORDER BY c.name, purchase.amount;",
+      "rows": [
+        [
+          "Ada",
+          "10"
+        ],
+        [
+          "Ada",
+          "30"
+        ],
+        [
+          "Ben",
+          null
+        ],
+        [
+          "Cy",
+          "20"
+        ]
+      ]
+    },
+    {
+      "name": "Customers with two or more purchases",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT name\nFROM customers\nWHERE EXISTS (\n  SELECT COUNT(*) FROM orders\n  WHERE orders.buyer = customers.name\n  HAVING COUNT(*) >= 2\n)\nORDER BY name;",
+      "rows": [
+        [
+          "Ada"
+        ]
+      ]
+    },
+    {
+      "name": "Ranks restart for each buyer",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n)\nSELECT c.name, p.amount, p.position\nFROM customers AS c\nCROSS JOIN LATERAL (\n  SELECT amount, ROW_NUMBER() OVER (\n    ORDER BY amount DESC\n  ) AS position\n  FROM orders\n  WHERE orders.buyer = c.name\n) AS p\nORDER BY c.name, p.position;",
+      "rows": [
+        [
+          "Ada",
+          "30",
+          "1"
+        ],
+        [
+          "Ada",
+          "10",
+          "2"
+        ],
+        [
+          "Cy",
+          "20",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "Find an order with a matching refund",
+      "sql": "WITH customers(name) AS (\n  VALUES ('Ada'), ('Ben'), ('Cy')\n), orders(buyer, amount) AS (\n  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)\n), refunds(buyer, amount) AS (\n  VALUES ('Ada', 20), ('Cy', 20)\n)\nSELECT name\nFROM customers\nWHERE EXISTS (\n  SELECT 1 FROM orders AS o\n  WHERE o.buyer = customers.name\n    AND EXISTS (\n      SELECT 1 FROM refunds AS r\n      WHERE r.buyer = customers.name\n        AND r.amount = o.amount\n    )\n)\nORDER BY name;",
+      "rows": [
+        [
+          "Cy"
+        ]
+      ]
     }
   ]
 }

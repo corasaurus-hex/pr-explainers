@@ -173,6 +173,63 @@ function makeTable({name, columns, rows, tones}) {
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const field = (root, name) => root.querySelector("[data-" + name + "]");
 
+function firstQuery(root) {
+  const linked = field(root, "linked");
+  const second = field(root, "second");
+  const predicate = field(root, "test");
+  const condition = predicate.textContent;
+  const line = field(root, "name-check");
+  const clause = [...line.childNodes];
+  function update() {
+    const buyers = second.checked ? ["Ada", "Ada"] : ["Ada"];
+    const names = [];
+    for (const row of root.querySelectorAll("tbody tr")) {
+      const name = row.cells[0].textContent;
+      const hits = buyers.filter(buyer => !linked.checked || buyer === name);
+      row.cells[1].textContent = hits.length;
+      row.cells[2].textContent = hits.length ? "Yes" : "No";
+      row.dataset.keep = String(hits.length > 0);
+      if (hits.length) names.push(name);
+    }
+    field(root, "question").textContent = linked.checked ? "Did this customer order?" : "Did anyone order?";
+    predicate.textContent = linked.checked ? condition : "No name check";
+    field(root, "returned").textContent = names.join(", ");
+    field(root, "why").textContent = !linked.checked
+      ? "The same search now succeeds for both customers. Ben appears even though every order belongs to Ada."
+      : second.checked ? "Two orders match Ada. EXISTS still makes just one decision for her customer row."
+        : "Only Ada's name matches a buyer. Ben drops out.";
+    field(root, "extra-order").textContent = second.checked ? ", ('Ada')" : "";
+    line.replaceChildren(...(linked.checked ? clause : []));
+  }
+  linked.addEventListener("change", update);
+  second.addEventListener("change", update);
+  root.querySelector(".first-options").hidden = false;
+  update();
+}
+firstQuery(field(document, "first"));
+
+function queryGallery(root) {
+  const examples = [...root.querySelectorAll(".worked-query")];
+  const expand = field(root, "expand");
+  function label() {
+    expand.textContent = examples.every(example => example.open) ? "Close all" : "Open all " + examples.length;
+  }
+  expand.addEventListener("click", () => {
+    const open = examples.some(example => !example.open);
+    for (const example of examples) example.open = open;
+  });
+  for (const example of examples) example.addEventListener("toggle", label);
+  expand.hidden = false;
+  function reveal() {
+    const example = examples.find(item => "#" + item.id === location.hash);
+    if (example) example.open = true;
+  }
+  window.addEventListener("hashchange", reveal);
+  reveal();
+  label();
+}
+queryGallery(document.querySelector("#more-queries"));
+
 function player(root, length, draw) {
   const prev = field(root, "prev");
   const next = field(root, "next");

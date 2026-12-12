@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#f7f8f4">
   <title>Top-down decorrelation in DataFusion</title>
   <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=3">
+  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=4">
   <script src="001_neumann_subquery_correlation/diagrams.js" defer></script>
-  <script src="001_neumann_subquery_correlation/walkthrough.js?v=3" defer></script>
+  <script src="001_neumann_subquery_correlation/walkthrough.js?v=4" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -23,49 +23,53 @@
   </div>
 <div class="wrap jump" hidden><label for="jump">Chapter</label><select id="jump">
 <option value="top">Choose a chapter</option>
+<optgroup label="Start with SQL">
+<option value="first-query">01 · Your first subquery</option>
+<option value="more-queries">02 · Fourteen variations</option>
+</optgroup>
 <optgroup label="Get oriented">
-<option value="background">01 · What changes</option>
-<option value="engine">02 · How SQL runs</option>
+<option value="background">03 · What changes</option>
+<option value="engine">04 · How SQL runs</option>
 </optgroup>
 <optgroup label="Follow the rows">
-<option value="walkthrough">03 · Counting items</option>
-<option value="domain">04 · Sharing work</option>
-<option value="today">05 · Existing rules</option>
+<option value="walkthrough">05 · Counting items</option>
+<option value="domain">06 · Sharing work</option>
+<option value="today">07 · Existing rules</option>
 </optgroup>
 <optgroup label="Understand the rewrite">
-<option value="design">06 · The paper applied</option>
-<option value="nested">07 · Nested references</option>
-<option value="ownership">08 · Aggregate ownership</option>
-<option value="analysis">09 · Inside the analyzer</option>
-<option value="traversal">10 · The actual rewrite</option>
-<option value="choices">11 · Skipping the domain</option>
+<option value="design">08 · The paper applied</option>
+<option value="nested">09 · Nested references</option>
+<option value="ownership">10 · Aggregate ownership</option>
+<option value="analysis">11 · Inside the analyzer</option>
+<option value="traversal">12 · The actual rewrite</option>
+<option value="choices">13 · Skipping the domain</option>
 </optgroup>
 <optgroup label="Compare SQL operations">
-<option value="joins">12 · Lateral joins</option>
-<option value="contracts">13 · Empty aggregates</option>
-<option value="rollup">14 · Grouping sets</option>
-<option value="membership-sql">15 · IN and NOT IN</option>
-<option value="sets">16 · Sets and copies</option>
-<option value="order-sql">17 · Order and windows</option>
-<option value="pairs">18 · Join conditions</option>
-<option value="sharing">19 · Shared queries</option>
-<option value="recursion">20 · Recursion</option>
-<option value="functions">21 · Table functions</option>
+<option value="joins">14 · Lateral joins</option>
+<option value="contracts">15 · Empty aggregates</option>
+<option value="rollup">16 · Grouping sets</option>
+<option value="membership-sql">17 · IN and NOT IN</option>
+<option value="sets">18 · Sets and copies</option>
+<option value="order-sql">19 · Order and windows</option>
+<option value="pairs">20 · Join conditions</option>
+<option value="sharing">21 · Shared queries</option>
+<option value="recursion">22 · Recursion</option>
+<option value="functions">23 · Table functions</option>
 </optgroup>
 <optgroup label="Follow execution">
-<option value="scalar">22 · One value or an error</option>
-<option value="execution">23 · CASE and errors</option>
-<option value="runtime">24 · Lookup and memory</option>
-<option value="transport">25 · SQL and transport</option>
+<option value="scalar">24 · One value or an error</option>
+<option value="execution">25 · CASE and errors</option>
+<option value="runtime">26 · Lookup and memory</option>
+<option value="transport">27 · SQL and transport</option>
 </optgroup>
 <optgroup label="Review the branch">
-<option value="concepts">26 · Background index</option>
-<option value="review">27 · Review routes</option>
-<option value="inventory">28 · Change inventory</option>
-<option value="verification">29 · Verification index</option>
-<option value="archive">30 · Issue archive</option>
-<option value="evidence">31 · Runs and limits</option>
-<option value="sources">32 · Sources</option>
+<option value="concepts">28 · Background index</option>
+<option value="review">29 · Review routes</option>
+<option value="inventory">30 · Change inventory</option>
+<option value="verification">31 · Verification index</option>
+<option value="archive">32 · Issue archive</option>
+<option value="evidence">33 · Runs and limits</option>
+<option value="sources">34 · Sources</option>
 </optgroup></select></div>
 </header>
 <main id="main">
@@ -73,63 +77,453 @@
     <div>
       <div class="eyebrow">Apache DataFusion · Design guide 001</div>
       <h1>Top-down<br> decorrelation<span class="period">.</span></h1>
-      <p class="hero-lead">A query can ask a second question for every row it reads. How can DataFusion answer those questions together while preserving duplicates, missing values and errors?</p>
-      <div class="hero-links"><a class="primary" href="#background">Start from the beginning ↓</a><a class="secondary" href="#review">Review the branch</a></div>
+      <p class="hero-lead">Ada placed an order. Ben didn't. How can DataFusion check both customers without searching the orders table separately for each one?</p>
+      <div class="hero-links"><a class="primary" href="#first-query">Follow the query ↓</a><a class="secondary" href="#more-queries">14 more examples</a><a class="secondary" href="#review">Review the branch</a></div>
     </div>
-    <nav class="routes" aria-label="Reading routes">
-       <div class="eyebrow">Choose a starting point</div>
-       <a href="#concepts">Background index <span>Find a term, the existing rules or the theory.</span></a>
-       <a href="#walkthrough">Work through a query <span>Change one order and watch the rows change.</span></a>
-       <a href="#design">From the papers to Rust <span>Derive the rewrite, then follow it through DataFusion.</span></a>
-       <a href="#inventory">Change inventory <span>Browse all 157 files by the operation they support.</span></a>
-       <a href="#verification">Verification index <span>Find tests, issue replays, measured results and limits.</span></a>
-    </nav>
+    <figure class="first-sql">
+      <div class="eyebrow">Which customers placed an order?</div>
+      <pre><code>SELECT name
+FROM customers
+WHERE EXISTS (
+  SELECT 1
+  FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+);</code></pre>
+      <figcaption>The query inside the parentheses borrows the highlighted name from the customer we're checking. That's a <strong>correlated subquery</strong>.</figcaption>
+    </figure>
   </section>
   <div class="wrap reading">
-    <aside class="toc"><nav aria-label="Chapters"><div class="eyebrow">Get oriented</div>
-<a href="#background"><span>01</span>What changes</a>
-<a href="#engine"><span>02</span>How SQL runs</a>
+    <aside class="toc"><nav aria-label="Chapters"><div class="eyebrow">Start with SQL</div>
+<a href="#first-query"><span>01</span>Your first subquery</a>
+<a href="#more-queries"><span>02</span>Fourteen variations</a>
+<div class="eyebrow">Get oriented</div>
+<a href="#background"><span>03</span>What changes</a>
+<a href="#engine"><span>04</span>How SQL runs</a>
 <div class="eyebrow">Follow the rows</div>
-<a href="#walkthrough"><span>03</span>Counting items</a>
-<a href="#domain"><span>04</span>Sharing work</a>
-<a href="#today"><span>05</span>Existing rules</a>
+<a href="#walkthrough"><span>05</span>Counting items</a>
+<a href="#domain"><span>06</span>Sharing work</a>
+<a href="#today"><span>07</span>Existing rules</a>
 <div class="eyebrow">Understand the rewrite</div>
-<a href="#design"><span>06</span>The paper applied</a>
-<a href="#nested"><span>07</span>Nested references</a>
-<a href="#ownership"><span>08</span>Aggregate ownership</a>
-<a href="#analysis"><span>09</span>Inside the analyzer</a>
-<a href="#traversal"><span>10</span>The actual rewrite</a>
-<a href="#choices"><span>11</span>Skipping the domain</a>
+<a href="#design"><span>08</span>The paper applied</a>
+<a href="#nested"><span>09</span>Nested references</a>
+<a href="#ownership"><span>10</span>Aggregate ownership</a>
+<a href="#analysis"><span>11</span>Inside the analyzer</a>
+<a href="#traversal"><span>12</span>The actual rewrite</a>
+<a href="#choices"><span>13</span>Skipping the domain</a>
 <div class="eyebrow">Compare SQL operations</div>
-<a href="#joins"><span>12</span>Lateral joins</a>
-<a href="#contracts"><span>13</span>Empty aggregates</a>
-<a href="#rollup"><span>14</span>Grouping sets</a>
-<a href="#membership-sql"><span>15</span>IN and NOT IN</a>
-<a href="#sets"><span>16</span>Sets and copies</a>
-<a href="#order-sql"><span>17</span>Order and windows</a>
-<a href="#pairs"><span>18</span>Join conditions</a>
-<a href="#sharing"><span>19</span>Shared queries</a>
-<a href="#recursion"><span>20</span>Recursion</a>
-<a href="#functions"><span>21</span>Table functions</a>
+<a href="#joins"><span>14</span>Lateral joins</a>
+<a href="#contracts"><span>15</span>Empty aggregates</a>
+<a href="#rollup"><span>16</span>Grouping sets</a>
+<a href="#membership-sql"><span>17</span>IN and NOT IN</a>
+<a href="#sets"><span>18</span>Sets and copies</a>
+<a href="#order-sql"><span>19</span>Order and windows</a>
+<a href="#pairs"><span>20</span>Join conditions</a>
+<a href="#sharing"><span>21</span>Shared queries</a>
+<a href="#recursion"><span>22</span>Recursion</a>
+<a href="#functions"><span>23</span>Table functions</a>
 <div class="eyebrow">Follow execution</div>
-<a href="#scalar"><span>22</span>One value or an error</a>
-<a href="#execution"><span>23</span>CASE and errors</a>
-<a href="#runtime"><span>24</span>Lookup and memory</a>
-<a href="#transport"><span>25</span>SQL and transport</a>
+<a href="#scalar"><span>24</span>One value or an error</a>
+<a href="#execution"><span>25</span>CASE and errors</a>
+<a href="#runtime"><span>26</span>Lookup and memory</a>
+<a href="#transport"><span>27</span>SQL and transport</a>
 <div class="eyebrow">Review the branch</div>
-<a href="#concepts"><span>26</span>Background index</a>
-<a href="#review"><span>27</span>Review routes</a>
-<a href="#inventory"><span>28</span>Change inventory</a>
-<a href="#verification"><span>29</span>Verification index</a>
-<a href="#archive"><span>30</span>Issue archive</a>
-<a href="#evidence"><span>31</span>Runs and limits</a>
-<a href="#sources"><span>32</span>Sources</a></nav></aside>
-    <article><section id="background">
-<div class="eyebrow">Get oriented · 01 / 32</div>
+<a href="#concepts"><span>28</span>Background index</a>
+<a href="#review"><span>29</span>Review routes</a>
+<a href="#inventory"><span>30</span>Change inventory</a>
+<a href="#verification"><span>31</span>Verification index</a>
+<a href="#archive"><span>32</span>Issue archive</a>
+<a href="#evidence"><span>33</span>Runs and limits</a>
+<a href="#sources"><span>34</span>Sources</a></nav></aside>
+    <article><section id="first-query">
+<div class="eyebrow">Start with SQL · 01 / 34</div>
+<h2>Did this customer place an order?</h2>
+<p>We want a list of customers who bought something. Start with two customers and one order. In this tiny example, we can identify each customer by name.</p>
+<div class="paired">
+<div class="sample"><table><caption>customers</caption><thead><tr><th scope="col">name</th></tr></thead><tbody><tr><td>Ada</td></tr><tr><td>Ben</td></tr></tbody></table></div>
+<div class="sample"><table><caption>orders</caption><thead><tr><th scope="col">buyer</th></tr></thead><tbody><tr><td>Ada</td></tr></tbody></table></div>
+</div>
+<p>Read the <a href="#top">opening query</a> from the outside in. The <strong>outer query</strong> reads <code>customers</code>. It has two possible names to return, Ada and Ben. Its <code>WHERE</code> condition decides which names to keep.</p>
+<p>For each customer, <code>EXISTS</code> asks whether the query in parentheses finds at least one row. Here's the part inside the parentheses, called the <strong>subquery</strong>.</p>
+<pre class="first-fragment"><code>SELECT 1
+FROM orders
+WHERE orders.buyer = <mark>customers.name</mark></code></pre>
+<p>The <code>1</code> is a placeholder. We could write <code>SELECT 42</code> and get the same answer. All that matters to <code>EXISTS</code> is whether a row comes back.</p>
+<h3>Where does the name come from?</h3>
+<p>The inner query reads <code>orders</code>. It can look up <code>orders.buyer</code> there. But to get <code>customers.name</code>, it has to reach outside its own <code>FROM</code> and use the current row from <code>customers</code>.</p>
+<p>That borrowed value is an <strong>outer reference</strong>. A subquery that uses one is <strong>correlated</strong>.</p>
+<div class="sample"><table><caption>Substitute one name at a time</caption>
+<thead><tr><th scope="col">Customer</th><th scope="col">Test on the one order</th><th scope="col">Keep?</th></tr></thead>
+<tbody><tr><td>Ada</td><td><code>'Ada' = 'Ada'</code></td><td>Yes</td></tr>
+<tr><td>Ben</td><td><code>'Ada' = 'Ben'</code></td><td>No</td></tr></tbody></table></div>
+<p>Only <strong>Ada</strong> comes back. Substituting one name at a time tells us what the SQL means. DataFusion can get that answer without running a separate search for every customer.</p>
+<h3>What happens if we remove one line?</h3>
+<p>Turn off the name check. Watch Ben's row. Then turn it back on and give Ada another order.</p>
+<div class="first-experiment" data-first>
+  <div class="first-options" hidden>
+    <label><input type="checkbox" data-linked checked> Check each customer's name</label>
+    <label><input type="checkbox" data-second> Add a second order for Ada</label>
+  </div>
+  <div class="first-trace" aria-live="polite" aria-atomic="true">
+    <strong data-question>Did this customer order?</strong>
+    <div class="first-predicate"><code data-test>WHERE orders.buyer = customers.name</code></div>
+    <div class="sample"><table><thead><tr><th scope="col">Customer</th><th scope="col">Orders found</th><th scope="col">Keep?</th></tr></thead>
+    <tbody><tr><th scope="row">Ada</th><td>1</td><td>Yes</td></tr>
+    <tr><th scope="row">Ben</th><td>0</td><td>No</td></tr></tbody></table></div>
+    <div class="first-output">Returned names <strong data-returned>Ada</strong></div>
+    <p data-why>Only Ada's name matches a buyer. Ben drops out.</p>
+  </div>
+  <details class="first-run"><summary>Show the complete SQL for this version</summary>
+    <p>Copy this query into DataFusion. <code>WITH</code> names two sets of rows for this statement. <code>VALUES</code> supplies the rows. The final <code>ORDER BY</code> sorts the names for display.</p>
+    <pre class="code sql" data-primer="1"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben')
+), orders(buyer) AS (
+  VALUES ('Ada')<span data-extra-order></span>
+)
+SELECT name
+FROM customers
+WHERE EXISTS (
+  SELECT 1
+  FROM orders<span data-name-check>
+  WHERE orders.buyer = <mark>customers.name</mark></span>
+)
+ORDER BY name;</code></pre>
+  </details>
+</div>
+<p>Without the inner <code>WHERE</code>, the question becomes "Has anyone placed an order?" One order anywhere makes that true for both customers. The subquery is now <strong>uncorrelated</strong>. Removing the condition changed the answer.</p>
+<h3>How can DataFusion remove the dependency and keep the answer?</h3>
+<p>Keep the name check and give Ada two orders. An ordinary <strong>join</strong> makes a row for each matching pair. Ada pairs with two orders, so her name comes out twice.</p>
+<p>A <strong>left semi join</strong> keeps each row from the left table if it has any match on the right. Here, the left table is <code>customers</code>. Ada's single customer row survives once. Ben's row drops out.</p>
+<div class="sample"><table><caption>Two orders for Ada, none for Ben</caption><thead><tr><th scope="col">Operation</th><th scope="col">Rows returned</th></tr></thead><tbody><tr><td>WHERE EXISTS</td><td>Ada</td></tr><tr><td>JOIN</td><td>Ada, Ada</td></tr><tr><td>LEFT SEMI JOIN</td><td>Ada</td></tr></tbody></table></div>
+<details class="code-details"><summary>Compare the two joins in DataFusion SQL</summary>
+<p>The <code>ON</code> condition tells the join which pairs match. Both queries use the same two orders.</p>
+<pre class="code sql" data-primer="5"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben')
+), orders(buyer) AS (
+  VALUES ('Ada'), ('Ada')
+)
+SELECT name
+FROM customers
+JOIN orders
+  ON orders.buyer = customers.name;</code></pre>
+<pre class="code sql" data-primer="6"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben')
+), orders(buyer) AS (
+  VALUES ('Ada'), ('Ada')
+)
+SELECT name
+FROM customers
+LEFT SEMI JOIN orders
+  ON orders.buyer = customers.name;</code></pre>
+</details>
+<p>To see DataFusion's plan, turn on the name check and open the complete SQL in the exercise. Put <code>EXPLAIN</code> before <code>WITH</code> and run it with the <a href="#evidence">branch settings</a>. Look for this line.</p>
+<pre class="code"><code>LeftSemi Join: customers.name = orders.buyer</code></pre>
+<p>DataFusion moved the buyer check from inside the subquery to the join. Both columns are available there. No inner query needs to borrow a name.</p>
+<div class="inset"><p>This change to the plan is a <strong>rewrite</strong>. It achieves <strong>decorrelation</strong> by removing the need for an outer reference while keeping the answer the same. Even if two customer rows said Ada, both would survive.</p></div>
+<p>What if we need to know <em>how many</em> orders Ada placed? The second order would matter. A semi join has already thrown that information away.</p>
+<a class="continue" href="#more-queries">Next · Fourteen variations →</a>
+</section>
+
+<section id="more-queries">
+<div class="eyebrow">Start with SQL · 02 / 34</div>
+<h2>What does the outer query need back?</h2>
+<p>Give Ada two orders worth 10 and 30. Add a third customer, Cy, who spent 20. Ben still hasn't ordered. Follow Ben through the examples. Sometimes he disappears, sometimes he gets a zero, and sometimes he gets no value at all.</p>
+<div class="paired">
+<div class="sample"><table><caption>customers</caption><thead><tr><th scope="col">name</th></tr></thead><tbody><tr><td>Ada</td></tr><tr><td>Ben</td></tr><tr><td>Cy</td></tr></tbody></table></div>
+<div class="sample"><table><caption>orders</caption><thead><tr><th scope="col">buyer</th><th scope="col">amount</th></tr></thead><tbody><tr><td>Ada</td><td>10</td></tr><tr><td>Ada</td><td>30</td></tr><tr><td>Cy</td><td>20</td></tr></tbody></table></div>
+</div>
+<p>Open a question to see its SQL, result and the part of the answer a rewrite could lose. Each query includes its own data. The <mark>highlighted columns</mark> come from a surrounding query.</p>
+<p>These examples ran on the <a href="#evidence">reviewed DataFusion branch</a> with the experimental option enabled. Some are familiar cases that DataFusion already handles. Later chapters explain <a href="#analysis">how the engine chooses a rewrite</a>.</p>
+<div class="query-tools"><nav aria-label="Kinds of correlated query"><a href="#who">Customers</a><a href="#numbers">Totals</a><a href="#lists">Lists</a><a href="#per-order">Individual orders</a><a href="#per-customer">Groups of rows</a></nav><button type="button" data-expand hidden>Open all 14</button></div>
+<h3 id="who">Which customers should appear?</h3>
+<details class="worked-query" id="example-without" open>
+<summary><span>01 · Who has never ordered?</span><small>NOT EXISTS · Only Ben qualifies.</small></summary>
+<p>Reverse the first question. For each customer, look for an order. <code>NOT EXISTS</code> keeps the customer only if that search comes up empty.</p>
+<pre class="code sql" data-primer="7"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name
+FROM customers
+WHERE NOT EXISTS (
+  SELECT 1 FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+)
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th></tr></thead><tbody><tr><td>Ben</td></tr></tbody></table></div>
+<p>Ben has no matching row on the orders side. An <strong>anti join</strong> keeps exactly those unmatched customers. An inner join would lose the only customer we want.</p>
+<a class="return" href="#today">How DataFusion rewrites existence checks →</a>
+</details>
+<details class="worked-query" id="example-flag">
+<summary><span>02 · Can we put yes or no beside every name?</span><small>EXISTS in SELECT · Ben stays, with a false answer.</small></summary>
+<p>Move the test from <code>WHERE</code> to <code>SELECT</code>. It now produces a value in a column called <code>ordered</code>. The words <code>AS ordered</code> give that column its name.</p>
+<pre class="code sql" data-primer="8"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name, EXISTS (
+  SELECT 1 FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+) AS ordered
+FROM customers
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">ordered</th></tr></thead><tbody><tr><td>Ada</td><td>true</td></tr><tr><td>Ben</td><td>false</td></tr><tr><td>Cy</td><td>true</td></tr></tbody></table></div>
+<p>A semi join would remove Ben. Here the rewrite needs a true or false value attached to each customer. Two orders still give Ada a single <code>true</code>.</p>
+<a class="return" href="#analysis">How the caller determines what to keep →</a>
+</details>
+<h3 id="numbers">What number goes beside each name?</h3>
+<details class="worked-query" id="example-count">
+<summary><span>03 · How many orders did each customer place?</span><small>COUNT · Ada gets 2, Ben gets 0 and Cy gets 1.</small></summary>
+<p>A <strong>scalar subquery</strong> supplies a single value. If it returns no rows, the value is NULL (a missing value), and if it returns more than one row the query must fail. Here <code>COUNT(*)</code> counts every order left after the name check. Even an empty list has a count.</p>
+<pre class="code sql" data-primer="9"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name, (
+  SELECT COUNT(*) FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+) AS purchases
+FROM customers
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">purchases</th></tr></thead><tbody><tr><td>Ada</td><td>2</td></tr><tr><td>Ben</td><td>0</td></tr><tr><td>Cy</td><td>1</td></tr></tbody></table></div>
+<p>If we count orders by buyer first, we get two groups, Ada and Cy. No group exists for Ben. The rewrite must still produce a count of zero for him. Counting a placeholder row added by a join would give him one phantom purchase.</p>
+<a class="return" href="#contracts">Where the missing count comes from →</a>
+</details>
+<details class="worked-query" id="example-sum">
+<summary><span>04 · How much did each customer spend?</span><small>SUM · Ben gets NULL. Why did the zero disappear?</small></summary>
+<p>Change the calculation to <code>SUM(amount)</code>. The sum of an empty input is NULL.</p>
+<pre class="code sql" data-primer="10"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name, (
+  SELECT SUM(amount) FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+) AS spent
+FROM customers
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">spent</th></tr></thead><tbody><tr><td>Ada</td><td>40</td></tr><tr><td>Ben</td><td><code>NULL</code></td></tr><tr><td>Cy</td><td>20</td></tr></tbody></table></div>
+<p>Ada gets 10 + 30. Ben has no amounts to add. Both calculations produce a row here. Each has its own rule for an empty input. Filling every missing answer with zero would change Ben's result.</p>
+<a class="return" href="#contracts">Compare empty inputs across calculations →</a>
+</details>
+<h3 id="lists">What can a list of amounts tell us?</h3>
+<details class="worked-query" id="example-in">
+<summary><span>05 · Who paid exactly 20 on an order?</span><small>IN · Only Cy has a match.</small></summary>
+<p>The inner query returns a list of amounts. <code>IN</code> asks whether 20 equals any amount in this customer's list.</p>
+<pre class="code sql" data-primer="11"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name, 20 IN (
+  SELECT amount FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+) AS paid_20
+FROM customers
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">paid_20</th></tr></thead><tbody><tr><td>Ada</td><td>false</td></tr><tr><td>Ben</td><td>false</td></tr><tr><td>Cy</td><td>true</td></tr></tbody></table></div>
+<p>Ada's list is 10 and 30. Ben's list is empty. Neither contains 20. If the rewrite pooled everyone's amounts, Cy's order would turn all three answers into true.</p>
+<a class="return" href="#membership-sql">How the plan keeps track of matches →</a>
+</details>
+<details class="worked-query" id="example-not-in">
+<summary><span>06 · Can we rule out a payment of 20?</span><small>NOT IN · One missing amount changes Ada's answer.</small></summary>
+<p>Add one order for Ada with an unknown amount. <code>NOT IN</code> asks whether we can rule out every match. The NULL in the result means SQL can't tell.</p>
+<pre class="code sql" data-primer="12"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20),
+         ('Ada', NULL)
+)
+SELECT name, 20 NOT IN (
+  SELECT amount FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+) AS never_paid_20
+FROM customers
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">never_paid_20</th></tr></thead><tbody><tr><td>Ada</td><td><code>NULL</code></td></tr><tr><td>Ben</td><td>true</td></tr><tr><td>Cy</td><td>false</td></tr></tbody></table></div>
+<p>Ada's missing amount could be 20. Ben's empty list rules out a match. Cy's known 20 settles the question immediately. A rewrite that only records whether it found a 20 would give the same answer for Ada and Ben.</p>
+<a class="return" href="#membership-sql">Follow the three possible answers →</a>
+</details>
+<details class="worked-query" id="example-quantified">
+<summary><span>07 · Is 25 higher than some purchases, or all of them?</span><small>ANY and ALL · An empty list gives two different answers.</small></summary>
+<p><code>25 &gt; ANY</code> asks whether at least one amount is below 25. <code>25 &gt; ALL</code> requires every amount to be below 25. We are back to the original three orders.</p>
+<pre class="code sql" data-primer="13"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name,
+  25 &gt; ANY (
+    SELECT amount FROM orders
+    WHERE orders.buyer = <mark>customers.name</mark>
+  ) AS above_some,
+  25 &gt; ALL (
+    SELECT amount FROM orders
+    WHERE orders.buyer = <mark>customers.name</mark>
+  ) AS above_all
+FROM customers
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">above_some</th><th scope="col">above_all</th></tr></thead><tbody><tr><td>Ada</td><td>true</td><td>false</td></tr><tr><td>Ben</td><td>false</td><td>true</td></tr><tr><td>Cy</td><td>true</td><td>true</td></tr></tbody></table></div>
+<p>Ada's 10 satisfies the first test. Her 30 defeats the second. For Ben there's no purchase to satisfy <code>ANY</code> and no counterexample to defeat <code>ALL</code>. The rewrite needs both rules for an empty list.</p>
+<a class="return" href="#membership-sql">See how quantified comparisons work →</a>
+</details>
+<h3 id="per-order">What if the outer row is itself an order?</h3>
+<details class="worked-query" id="example-average">
+<summary><span>08 · Which purchases exceed the buyer's average?</span><small>AVG · Ada's 30 is above her own average of 20.</small></summary>
+<p>We read the same table twice. An <strong>alias</strong> is a short name for one use of a table. Here <code>o</code> is the order we're testing and <code>i</code> ranges over the orders used in the average.</p>
+<pre class="code sql" data-primer="14"><code>WITH orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT o.buyer, o.amount
+FROM orders AS o
+WHERE o.amount &gt; (
+  SELECT AVG(i.amount) FROM orders AS i
+  WHERE i.buyer = <mark>o.buyer</mark>
+)
+ORDER BY o.buyer, o.amount;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">buyer</th><th scope="col">amount</th></tr></thead><tbody><tr><td>Ada</td><td>30</td></tr></tbody></table></div>
+<p>The order under test contributes to its own buyer's average. Cy's only order equals the average of Cy's orders, so it fails the strict greater-than test. A rewrite can compute one average per buyer and compare each order against that buyer's average.</p>
+<a class="return" href="#domain">Why several rows can share a calculation →</a>
+</details>
+<details class="worked-query" id="example-larger">
+<summary><span>09 · How many of this buyer's orders were larger?</span><small>Two outer values · Ada's two orders need different counts.</small></summary>
+<p>The inner query borrows both the buyer and the amount. For Ada's purchase of 10, it finds one larger purchase worth 30. At 30, it finds none.</p>
+<pre class="code sql" data-primer="15"><code>WITH orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT o.buyer, o.amount, (
+  SELECT COUNT(*) FROM orders AS i
+  WHERE i.buyer = <mark>o.buyer</mark>
+    AND i.amount &gt; <mark>o.amount</mark>
+) AS larger
+FROM orders AS o
+ORDER BY o.buyer, o.amount;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">buyer</th><th scope="col">amount</th><th scope="col">larger</th></tr></thead><tbody><tr><td>Ada</td><td>10</td><td>1</td></tr><tr><td>Ada</td><td>30</td><td>0</td></tr><tr><td>Cy</td><td>20</td><td>0</td></tr></tbody></table></div>
+<p>Reusing one count for both of Ada's purchases would give at least one wrong answer. A rewrite that shares these counts must distinguish the pairs <code>(Ada, 10)</code> and <code>(Ada, 30)</code>.</p>
+<a class="return" href="#choices">When a key is enough to share work →</a>
+</details>
+<h3 id="per-customer">Which rows belong to each customer?</h3>
+<details class="worked-query" id="example-second">
+<summary><span>10 · What was each customer's second-largest order?</span><small>ORDER BY and LIMIT · Only Ada has a second order.</small></summary>
+<p>Sort each customer's amounts from highest to lowest with <code>DESC</code>. <code>OFFSET 1</code> skips the largest. <code>LIMIT 1</code> takes at most one more. A scalar subquery with no result row gives NULL.</p>
+<pre class="code sql" data-primer="16"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name, (
+  SELECT amount FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+  ORDER BY amount DESC
+  LIMIT 1 OFFSET 1
+) AS second_amount
+FROM customers
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">second_amount</th></tr></thead><tbody><tr><td>Ada</td><td>10</td></tr><tr><td>Ben</td><td><code>NULL</code></td></tr><tr><td>Cy</td><td><code>NULL</code></td></tr></tbody></table></div>
+<p>For Ada we skip 30 and take 10. Ben starts with nothing. Cy's 20 disappears in the skip. Sorting everyone together would pick 20, an order that belongs to Cy.</p>
+<a class="return" href="#order-sql">How the rewrite restarts a limit →</a>
+</details>
+<details class="worked-query" id="example-lateral">
+<summary><span>11 · Can we return all the orders and still list Ben?</span><small>LEFT JOIN LATERAL · Ada needs two rows. Ben needs one.</small></summary>
+<p><code>LATERAL</code> lets a table on the right read a value from the row to its left. <code>ON TRUE</code> accepts every row the inner query returns. The <code>LEFT JOIN</code> keeps customers even when the inner query finds nothing.</p>
+<pre class="code sql" data-primer="17"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT c.name, purchase.amount
+FROM customers AS c
+LEFT JOIN LATERAL (
+  SELECT amount FROM orders
+  WHERE orders.buyer = <mark>c.name</mark>
+) AS purchase ON TRUE
+ORDER BY c.name, purchase.amount;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">amount</th></tr></thead><tbody><tr><td>Ada</td><td>10</td></tr><tr><td>Ada</td><td>30</td></tr><tr><td>Ben</td><td><code>NULL</code></td></tr><tr><td>Cy</td><td>20</td></tr></tbody></table></div>
+<p>Ada appears twice because two orders qualify. Ben appears once with a NULL amount supplied by the left join. Reusing the semi join from the first example would lose Ben and one of Ada's rows.</p>
+<a class="return" href="#joins">How lateral joins preserve unmatched rows →</a>
+</details>
+<details class="worked-query" id="example-having">
+<summary><span>12 · Who placed at least two orders?</span><small>HAVING · Only Ada's count passes.</small></summary>
+<p><code>WHERE</code> filters individual orders. After counting the survivors, <code>HAVING</code> decides whether to keep the row containing that count. The surrounding <code>EXISTS</code> checks whether the row survived.</p>
+<pre class="code sql" data-primer="18"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT name
+FROM customers
+WHERE EXISTS (
+  SELECT COUNT(*) FROM orders
+  WHERE orders.buyer = <mark>customers.name</mark>
+  HAVING COUNT(*) &gt;= 2
+)
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th></tr></thead><tbody><tr><td>Ada</td></tr></tbody></table></div>
+<p>Ben's count of zero and Cy's count of one both fail. Without <code>HAVING</code>, even a count of zero would give <code>EXISTS</code> a row to find. Moving the test to the wrong side of the count would change who qualifies.</p>
+<a class="return" href="#contracts">Why a count can disappear again →</a>
+</details>
+<details class="worked-query" id="example-row-number">
+<summary><span>13 · Where does the numbering start over?</span><small>ROW_NUMBER · Ada and Cy both have a first order by size.</small></summary>
+<p>A <strong>window function</strong> can calculate a value for each row while looking at other rows. <code>ROW_NUMBER</code> numbers each customer's orders by decreasing amount. This <code>CROSS JOIN LATERAL</code> only returns rows that the inner query supplies.</p>
+<pre class="code sql" data-primer="19"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+)
+SELECT c.name, p.amount, p.position
+FROM customers AS c
+CROSS JOIN LATERAL (
+  SELECT amount, ROW_NUMBER() OVER (
+    ORDER BY amount DESC
+  ) AS position
+  FROM orders
+  WHERE orders.buyer = <mark>c.name</mark>
+) AS p
+ORDER BY c.name, p.position;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th><th scope="col">amount</th><th scope="col">position</th></tr></thead><tbody><tr><td>Ada</td><td>30</td><td>1</td></tr><tr><td>Ada</td><td>10</td><td>2</td></tr><tr><td>Cy</td><td>20</td><td>1</td></tr></tbody></table></div>
+<p>Cy's 20 gets position 1 even though Ada spent 30. Ben has no rows to number. A rewrite that brings the orders together must keep each buyer's numbering separate, for example by dividing the rows into one window partition per buyer.</p>
+<a class="return" href="#order-sql">How the plan preserves each window →</a>
+</details>
+<details class="worked-query" id="example-refund">
+<summary><span>14 · Does any order match a refund for the same person?</span><small>Nested EXISTS · Only Cy has both a purchase and a refund for 20.</small></summary>
+<p>Add two refunds of 20, one for Ada and one for Cy. In this example a match requires the same buyer and amount. The innermost query borrows an amount from the order one level up and a name from the customer two levels up.</p>
+<pre class="code sql" data-primer="20"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, amount) AS (
+  VALUES ('Ada', 10), ('Ada', 30), ('Cy', 20)
+), refunds(buyer, amount) AS (
+  VALUES ('Ada', 20), ('Cy', 20)
+)
+SELECT name
+FROM customers
+WHERE EXISTS (
+  SELECT 1 FROM orders AS o
+  WHERE o.buyer = <mark>customers.name</mark>
+    AND EXISTS (
+      SELECT 1 FROM refunds AS r
+      WHERE r.buyer = <mark>customers.name</mark>
+        AND r.amount = <mark>o.amount</mark>
+    )
+)
+ORDER BY name;</code></pre>
+<div class="sample"><table><caption>Result</caption><thead><tr><th scope="col">name</th></tr></thead><tbody><tr><td>Cy</td></tr></tbody></table></div>
+<p>Ada's refund has the right name for Ada, but neither of her orders has the right amount. The rewrite must carry both comparisons through the nesting. Matching on the name alone would incorrectly include Ada.</p>
+<a class="return" href="#nested">How the branch finds the owner of a column →</a>
+</details>
+<h3>What has to survive a rewrite?</h3>
+<p>Go back to Ben. His empty list of orders gave him a place on the nonbuyer list, a false answer, a count of zero and a NULL sum. Each of those results follows from what the surrounding SQL asked for.</p>
+<p>The rest of the guide follows how DataFusion keeps those questions separate, starting with <a href="#background">what the branch changes</a>. If you're ready to trace rows, go straight to the <a href="#walkthrough">order and item example</a>.</p>
+<a class="continue" href="#background">Next · What changes →</a>
+</section>
+
+<section id="background">
+<div class="eyebrow">Get oriented · 03 / 34</div>
 <h2>What problem does DataFusion have to solve?</h2>
-<p>SQL lets you describe the answer you want without telling the computer exactly how to find it. DataFusion is a query engine. It takes that description, works out a sequence of operations and runs them against your data.</p>
-<p>One of those operations might need the answer to a second question. SQL lets you put that question inside the first one. That inner query is a <strong>subquery</strong>.</p>
-<p>Sometimes the inner question is the same for everyone. Sometimes the question changes with each row of the outer query. In the second case, the inner query is <strong>correlated</strong>. It has to borrow information from outside itself.</p>
+<p>DataFusion is a query engine. Give it SQL and it chooses a sequence of operations to produce your answer. In the <a href="#first-query">first example</a>, a single semi join found all the customers who had ordered.</p>
+<p>How far can we take that idea? A subquery might supply a list of prices, a single number or a table with several rows. The operation that uses the answer determines which details matter.</p>
 <h3>Why doing less work can change the answer</h3>
 <p>A straightforward way to understand correlation is to pause on an outer row, pass its values into the inner query, and use whatever comes back. Repeat for the next outer row. That gives us a definition of what the SQL means, even if the engine never uses a loop like that.</p>
 <p>A million rows can ask a much smaller number of different questions. When a question always has the same answer, we'd like to answer it once for everyone who asks. The difficulty is figuring out what counts as the same question and what has to stay separate.</p>
@@ -140,13 +534,20 @@
 <p>The branch identifies where the borrowed values come from, follows them down through the inner query and builds a replacement plan on the way back up. That direction gives <strong>top-down</strong> decorrelation its name.</p>
 <p>For repeatable work, the replacement can make a temporary table of the distinct questions. For work that depends on whether a particular row requests it, the engine can defer evaluation. Some queries still go through the existing rules. Some have no supported rewrite.</p>
 <p>Here's the question to carry through the design. <strong>If I isolate one outer row, do I still see everything that row was entitled to see?</strong> The guide builds the transformation, then tries to break it with missing groups, repeated values, conditional errors and live inputs.</p>
-<p>The <a href="#concepts">background index</a> collects the terminology. For a code review, the <a href="#inventory">change inventory</a> and <a href="#verification">verification index</a> let you look up a particular operation directly.</p>
+    <nav class="routes" aria-label="Reading routes">
+       <div class="eyebrow">Choose a starting point</div>
+       <a href="#concepts">Background index <span>Find a term, the existing rules or the theory.</span></a>
+       <a href="#walkthrough">Work through a query <span>Change one order and watch the rows change.</span></a>
+       <a href="#design">From the papers to Rust <span>Derive the rewrite, then follow it through DataFusion.</span></a>
+       <a href="#inventory">Change inventory <span>Browse all 157 files by the operation they support.</span></a>
+       <a href="#verification">Verification index <span>Find tests, issue replays, measured results and limits.</span></a>
+    </nav>
 <p>The feature is experimental and off by default in the <a href="https://github.com/corasaurus-hex/datafusion/commit/0d077eb96ef68201171621f2784996a5c4669c13">reviewed branch</a>. The <a href="#evidence">reproduction instructions</a> show how to enable it. The interactive diagrams here illustrate results checked on the branch. They run locally in your browser using fixed examples.</p>
 <a class="continue" href="#engine">Next · How SQL runs →</a>
 </section>
 
 <section id="engine">
-<div class="eyebrow">Get oriented · 02 / 32</div>
+<div class="eyebrow">Get oriented · 04 / 34</div>
 <h2>What happens between SQL and rows?</h2>
 <p>A <strong>table</strong> has named columns and a collection of rows. A column describes one kind of value. A row holds one occurrence of those values. Two rows can have identical values and still count as two rows.</p>
 <p>SQL tells DataFusion which rows to read, what to do with them and what to return. DataFusion turns those instructions into a <strong>plan</strong>, a tree of operations. Each operation in the tree is an <strong>operator</strong>.</p>
@@ -170,9 +571,9 @@
 </section>
 
 <section id="walkthrough">
-<div class="eyebrow">Follow the rows · 03 / 32</div>
+<div class="eyebrow">Follow the rows · 05 / 34</div>
 <h2>How many different amounts match each order?</h2>
-<p>We can now follow one query from its inputs to the answer. We have two tables. <strong>Orders</strong> tells us which rows need answers. <strong>Items</strong> contains the amounts we'll count.</p>
+<p>For the rest of the walkthrough, switch to two different tables. Each order can have several items. <strong>Orders</strong> tells us which rows need answers. <strong>Items</strong> contains the amounts we'll count.</p>
 <p>Every order has an identifier called <code>id</code>. A separate column called <code>k</code> tells us which items to consider. We'll call it a <strong>key</strong> because we use it to match rows. It doesn't have to be unique. Two orders are allowed to ask about the same key.</p>
 <p>The SQL keyword <strong>NULL</strong> means a value is missing or unknown. It has special rules in comparisons. We'll need those rules for order D.</p>
 <div class="paired">
@@ -259,7 +660,7 @@ ORDER BY o.id;</code></pre>
 </section>
 
 <section id="domain">
-<div class="eyebrow">Follow the rows · 04 / 32</div>
+<div class="eyebrow">Follow the rows · 06 / 34</div>
 <h2>How do two orders share a count?</h2>
 <p>A <strong>binding</strong> is the complete set of values an outer row supplies to a particular inner query. In the counting query the binding has one field, <code>k</code>. In the version with a date it would have two. An ordered group of fields like that is called a <strong>tuple</strong>.</p>
 <p>The <strong>binding domain</strong> is a table of distinct bindings. For the counting query it has three rows, one each for 7, 9 and NULL. It keeps a NULL entry because D really did supply a value that we must account for, even though the equality test finds no matching item.</p>
@@ -348,7 +749,7 @@ ORDER BY o.id;</code></pre>
 </section>
 
 <section id="today">
-<div class="eyebrow">Follow the rows · 05 / 32</div>
+<div class="eyebrow">Follow the rows · 07 / 34</div>
 <h2>What can DataFusion already rewrite?</h2>
 <p>At the <a href="https://github.com/apache/datafusion/blob/1b458bb8325408a72d2ef6f757a35dd0b8954d3e/datafusion/optimizer/src/optimizer.rs#L310-L327">Apache revision this branch starts from</a>, DataFusion has three optimizer rules for subqueries. They're organized around what the enclosing query does with the inner result.</p>
 <p>A <strong>predicate</strong> is a condition. <code>WHERE EXISTS</code> uses a subquery as a condition. A <strong>scalar</strong> is a single value, like the count we put in the output. A <strong>lateral</strong> subquery appears alongside another input in <code>FROM</code>. It can read that input and contribute any number of rows.</p>
@@ -406,7 +807,7 @@ GROUP BY o.id ORDER BY o.id;</code></pre>
 </section>
 
 <section id="design">
-<div class="eyebrow">Understand the rewrite · 06 / 32</div>
+<div class="eyebrow">Understand the rewrite · 08 / 34</div>
 <h2>How does the paper turn a loop into a plan?</h2>
 <p>The useful move in Neumann and Kemper's <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2015.pdf">2015 paper</a> is to give the loop a name in the language of query plans. A <strong>dependent join</strong> pairs an outer row with the rows of an inner query evaluated using that outer row's values.</p>
 <p>An ordinary join can read either input on its own. With a dependent join, reading the right side requires something from the left. In our example, <code>o.k</code> has no definition inside Items. The papers call it a <strong>free attribute</strong>. SQL calls it an outer reference.</p>
@@ -448,7 +849,7 @@ Replacement
 </section>
 
 <section id="nested">
-<div class="eyebrow">Understand the rewrite · 07 / 32</div>
+<div class="eyebrow">Understand the rewrite · 09 / 34</div>
 <h2>Who owns a value two levels down?</h2>
 <p>Three tables participate. The two order keys are 1 and 2. The item keys are 10 and 20. The Allowed table contains one permitted pair, order 1 with item 10. We want orders that have at least one permitted item.</p>
 <p>Read the innermost <code>WHERE</code> first. It needs the order key from its grandparent and the item key from its parent. Both columns are called <code>k</code>.</p>
@@ -492,7 +893,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="ownership">
-<div class="eyebrow">Understand the rewrite · 08 / 32</div>
+<div class="eyebrow">Understand the rewrite · 10 / 34</div>
 <h2>Can a count written inside belong outside?</h2>
 <p>The <strong>query block</strong> is the part of a statement belonging to one <code>SELECT</code>. The location of an aggregate in the text is a clue to its owner. Its arguments can tell a different story.</p>
 <h3>Example · Count outer values</h3>
@@ -513,7 +914,7 @@ ORDER BY o.k NULLS LAST;</code></pre>
 </section>
 
 <section id="analysis">
-<div class="eyebrow">Understand the rewrite · 09 / 32</div>
+<div class="eyebrow">Understand the rewrite · 11 / 34</div>
 <h2>How does the analyzer decide what to rewrite?</h2>
 <p>The analyzer gets a typed plan containing subqueries in several places. A projection can use a scalar, a filter can ask for existence, and a join condition can depend on both input rows. A single query can do all three.</p>
 <p>The surrounding expression matters too. A subquery can appear inside a comparison inside a conditional. The index records the path through those expressions so the rewrite can put the answer back at the same point of use.</p>
@@ -555,7 +956,7 @@ ORDER BY o.k NULLS LAST;</code></pre>
 </section>
 
 <section id="traversal">
-<div class="eyebrow">Understand the rewrite · 10 / 32</div>
+<div class="eyebrow">Understand the rewrite · 12 / 34</div>
 <h2>Follow the count through the Rust code</h2>
 <p>Here's the transformation the counting query actually takes. We'll use <code>d.k</code> for the private column holding one of the three keys. The implementation generates longer names so these columns don't collide with names in the SQL.</p>
 <h3>1. Keep the orders and make a second table of keys</h3>
@@ -649,7 +1050,7 @@ After attaching D and rewriting the reference
 </section>
 
 <section id="choices">
-<div class="eyebrow">Understand the rewrite · 11 / 32</div>
+<div class="eyebrow">Understand the rewrite · 13 / 34</div>
 <h2>When can an item stand in for the outer key?</h2>
 <p>Saving two tables has a cost. The engine spends memory on the saved rows, reads them again and may write temporary data to disk. The paper offers a way to avoid that work when an inner column already tells us the binding.</p>
 <h3>The equality has to prove something</h3>
@@ -694,7 +1095,7 @@ WHERE EXISTS (
 </section>
 
 <section id="joins">
-<div class="eyebrow">Compare SQL operations · 12 / 32</div>
+<div class="eyebrow">Compare SQL operations · 14 / 34</div>
 <h2>What if the inner query returns a table?</h2>
 <p><code>LATERAL</code> lets a query on the right side of a join use a value from the left. For each left row, think of the right side as a little table made just for that row. It can contain no rows, one row or many.</p>
 <p><code>CROSS JOIN LATERAL</code> returns every pair made this way. When the little table is empty, there are no pairs. <code>LEFT JOIN LATERAL</code> also preserves a left row that found no partner by filling in NULLs. Its <code>ON</code> condition decides which pairs qualify before that padding happens.</p>
@@ -721,7 +1122,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="contracts">
-<div class="eyebrow">Compare SQL operations · 13 / 32</div>
+<div class="eyebrow">Compare SQL operations · 15 / 34</div>
 <h2>When does an empty input produce a row?</h2>
 <p>Separate two questions. How many rows come out of the inner query? What value does each row hold? A query can return one row whose value is NULL. It can also return no row at all.</p>
 <h3>Example · COUNT and SUM over the same input</h3>
@@ -757,7 +1158,7 @@ CROSS JOIN LATERAL (
 </section>
 
 <section id="rollup">
-<div class="eyebrow">Compare SQL operations · 14 / 32</div>
+<div class="eyebrow">Compare SQL operations · 16 / 34</div>
 <h2>How can a total survive without a detail row?</h2>
 <p>A <strong>grouping set</strong> specifies which columns define a group. SQL lets a single query request several groupings of the same rows. The empty set <code>()</code> groups the entire input together, so it requests a grand total even when the input is empty.</p>
 <p><code>ROLLUP(i.k)</code> asks for two groupings. One produces a detail row for each item key. The other produces one total over all the qualifying items.</p>
@@ -801,7 +1202,7 @@ ORDER BY o.k, s.is_total;</code></pre>
 </section>
 
 <section id="membership-sql">
-<div class="eyebrow">Compare SQL operations · 15 / 32</div>
+<div class="eyebrow">Compare SQL operations · 17 / 34</div>
 <h2>Why does a missing match sometimes mean UNKNOWN?</h2>
 <p><code>IN</code> compares a value with candidates. We'll call the value we're looking for the <strong>probe</strong>. The key <code>k</code> chooses which candidates belong to the current question. A separate field <code>v</code> holds the value we compare.</p>
 <p>SQL comparisons have three possible results. TRUE and FALSE are conclusive. UNKNOWN means the available values don't tell us. SQL displays an unknown Boolean result as NULL.</p>
@@ -874,7 +1275,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="sets">
-<div class="eyebrow">Compare SQL operations · 16 / 32</div>
+<div class="eyebrow">Compare SQL operations · 18 / 34</div>
 <h2>How do you subtract one copy of a row?</h2>
 <p><code>UNION ALL</code> puts the rows of two queries together. <code>INTERSECT</code> keeps values found in both. <code>EXCEPT</code> keeps values from the left that are absent on the right. Without <code>ALL</code> these set operations return distinct rows. With <code>ALL</code> the number of copies becomes part of the calculation.</p>
 <h3>Example · Cancel two fives</h3>
@@ -911,7 +1312,7 @@ CROSS JOIN LATERAL (
 </section>
 
 <section id="order-sql">
-<div class="eyebrow">Compare SQL operations · 17 / 32</div>
+<div class="eyebrow">Compare SQL operations · 19 / 34</div>
 <h2>Where does row number 1 begin again?</h2>
 <p><code>ORDER BY</code> arranges rows, <code>OFFSET</code> skips some rows at the start, and <code>LIMIT</code> caps how many rows to keep. When they appear inside a correlated subquery, the starting point belongs to each invocation.</p>
 <h3>Example · The highest amount for each key</h3>
@@ -993,7 +1394,7 @@ CROSS JOIN LATERAL (
 </section>
 
 <section id="pairs">
-<div class="eyebrow">Compare SQL operations · 18 / 32</div>
+<div class="eyebrow">Compare SQL operations · 20 / 34</div>
 <h2>Which pair of rows actually matched?</h2>
 <p>Some subqueries live inside a join's <code>ON</code> condition. They can see both candidate rows at once. The engine has to decide which pairs match before it knows which rows need padding.</p>
 <h3>Example · A full join with two identical rows on each side</h3>
@@ -1042,7 +1443,7 @@ ORDER BY o.id;</code></pre>
 </section>
 
 <section id="sharing">
-<div class="eyebrow">Compare SQL operations · 19 / 32</div>
+<div class="eyebrow">Compare SQL operations · 21 / 34</div>
 <h2>When should two readers see the same rows?</h2>
 <p>A CTE gives a query a name. <code>AS MATERIALIZED</code> asks for a saved result. Inside a correlated query, the definition can depend on the current outer value. The word "same" needs a scope.</p>
 <h3>Example · Two readers and one definition</h3>
@@ -1075,7 +1476,7 @@ ORDER BY o.id;</code></pre>
 </section>
 
 <section id="recursion">
-<div class="eyebrow">Compare SQL operations · 20 / 32</div>
+<div class="eyebrow">Compare SQL operations · 22 / 34</div>
 <h2>Which keys are still running?</h2>
 <p>A <strong>recursive CTE</strong> starts with a query called the seed. A second query runs on the rows the last step produced. Those rows are the <strong>working table</strong>. If an iteration produces no rows, the repetition ends.</p>
 <p>In a correlated recursion each binding can finish at a different time. The original domain tells us who started. It cannot tell us who remains active.</p>
@@ -1110,7 +1511,7 @@ CROSS JOIN LATERAL (
 </section>
 
 <section id="functions">
-<div class="eyebrow">Compare SQL operations · 21 / 32</div>
+<div class="eyebrow">Compare SQL operations · 23 / 34</div>
 <h2>What if one input row generates several more?</h2>
 <p>A <strong>table function</strong> takes arguments and returns rows. <code>UNNEST</code> turns a list into rows. <code>generate_series</code> creates a sequence that can include its end point. <code>range</code> stops before its end point. When an argument is a column, each outer row can request a different expansion.</p>
 <h3>Example · Keep the original position of 7</h3>
@@ -1142,7 +1543,7 @@ ORDER BY o.id, g.ordinal;</code></pre>
 </section>
 
 <section id="scalar">
-<div class="eyebrow">Follow execution · 22 / 32</div>
+<div class="eyebrow">Follow execution · 24 / 34</div>
 <h2>How many rows fit in a scalar?</h2>
 <p><strong>Cardinality</strong> means the number of rows. In a place where SQL expects one value, the inner query has a cardinality rule. Zero rows produce NULL. One row supplies its value, which may itself be NULL. A second row makes the scalar invalid.</p>
 <h3>Example · No row versus a row containing NULL</h3>
@@ -1184,7 +1585,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="execution">
-<div class="eyebrow">Follow execution · 23 / 32</div>
+<div class="eyebrow">Follow execution · 25 / 34</div>
 <h2>When is the engine allowed to ask?</h2>
 <p>A <code>CASE</code> expression tries its conditions in order. It uses the result of the first condition that is TRUE. If none succeeds, it uses <code>ELSE</code> or returns NULL when there is no <code>ELSE</code>.</p>
 <p>A <strong>guard</strong> is the condition controlling whether a particular expression is needed. <strong>Demand</strong> means the rows that actually request that expression and how much of its input is needed to answer them.</p>
@@ -1244,7 +1645,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="runtime">
-<div class="eyebrow">Follow execution · 24 / 32</div>
+<div class="eyebrow">Follow execution · 26 / 34</div>
 <h2>How much work can execution share?</h2>
 <p>Imagine a batch of orders reaching the same conditional scalar. One batch might ask about one distinct key. Another might ask about hundreds. The planner doesn't know the outcome of every condition in advance.</p>
 <h3>One requested key</h3>
@@ -1276,7 +1677,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="transport">
-<div class="eyebrow">Follow execution · 25 / 32</div>
+<div class="eyebrow">Follow execution · 27 / 34</div>
 <h2>Can another reader reconstruct the same query?</h2>
 <p>A plan can leave the process that created it. <strong>Serialization</strong> means encoding it for storage or transfer. <strong>Decoding</strong> rebuilds the plan. A <strong>round trip</strong> checks what survives both operations. The branch has three different destinations to consider.</p>
 <h3>SQL · Keep the function and its arguments</h3>
@@ -1302,9 +1703,9 @@ ORDER BY 1;</code></pre>
 </section>
 
 <section id="concepts">
-<div class="eyebrow">Review the branch · 26 / 32</div>
+<div class="eyebrow">Review the branch · 28 / 34</div>
 <h2>Where do the terms and ideas come from?</h2>
-<p>This is a reference for the rest of the guide. You can <a href="#walkthrough">go straight to the first worked query</a> and come back here whenever a term is unfamiliar.</p>
+<p>This is a reference for the rest of the guide. You can <a href="#first-query">go straight to the first worked query</a> and come back here whenever a term is unfamiliar.</p>
 <h3>Four layers of background</h3>
 <p><strong>SQL defines the answer.</strong> Repeated rows count, comparisons can be unknown, and the difference between zero and one row is visible. The <a href="#walkthrough">orders example</a> and <a href="#scalar">scalar example</a> let you work out those answers by hand.</p>
 <p><strong>DataFusion already transforms queries.</strong> The existing optimizer moves correlated conditions into joins when it can. The <a href="#today">existing rules</a> show why this works for simple existence checks and why aggregates make it harder.</p>
@@ -1314,7 +1715,7 @@ ORDER BY 1;</code></pre>
 <div class="finder"><label hidden>Find a concept<input type="search" placeholder="Try binding, NULL or frame" autocomplete="off"></label>
 <output aria-live="polite"></output><div class="records">
 <details class="record"><summary>Query, table and row</summary><p>A query asks for a result. A table organizes values into columns. A row is one occurrence, so two identical rows can still matter twice.</p><a class="return" href="#engine">Read the explanation ↗</a></details>
-<details class="record"><summary>Nested query and correlation</summary><p>A subquery is a query inside another one. Correlation means the inner question depends on information supplied by a surrounding row.</p><a class="return" href="#background">Read the explanation ↗</a></details>
+<details class="record"><summary>Nested query and correlation</summary><p>A subquery is a query inside another one. Correlation means the inner question depends on information supplied by a surrounding row.</p><a class="return" href="#first-query">Read the explanation ↗</a></details>
 <details class="record"><summary>Plan, operator and subtree</summary><p>The plan is a tree describing the computation. One operation is an operator. The operator together with everything feeding it is a subtree.</p><a class="return" href="#engine">Read the explanation ↗</a></details>
 <details class="record"><summary>Scan, filter and projection</summary><p>A scan supplies rows. A filter removes rows that fail a condition. A projection chooses or computes fields for each surviving row.</p><a class="return" href="#engine">Read the explanation ↗</a></details>
 <details class="record"><summary>Plan schema and slot</summary><p>The schema describes the fields a plan produces. A slot identifies one field by position, even if its name is repeated elsewhere.</p><a class="return" href="#nested">Read the explanation ↗</a></details>
@@ -1349,7 +1750,7 @@ ORDER BY 1;</code></pre>
 </section>
 
 <section id="review">
-<div class="eyebrow">Review the branch · 27 / 32</div>
+<div class="eyebrow">Review the branch · 29 / 34</div>
 <h2>How to compare the design with the code</h2>
 <p>Pick a behavior you want to verify. Start with its observable result. Then check the operation that could change it and the test that would expose the mistake. The <a href="#inventory">change inventory</a> covers every file, including generated code and fixtures.</p>
 <h3>Route 1 · Follow a binding</h3>
@@ -1366,7 +1767,7 @@ ORDER BY 1;</code></pre>
 </section>
 
 <section id="inventory">
-<div class="eyebrow">Review the branch · 28 / 32</div>
+<div class="eyebrow">Review the branch · 30 / 34</div>
 <h2>What changed in all 157 files?</h2>
 <p>The comparison from <a href="https://github.com/apache/datafusion/commit/1b458bb8325408a72d2ef6f757a35dd0b8954d3e">Apache 1b458bb83</a> to <a href="https://github.com/corasaurus-hex/datafusion/commit/0d077eb96ef68201171621f2784996a5c4669c13">0d077eb96</a> contains 29,405 added lines and 886 deleted lines. Those totals include generated code, tests, documentation and compatibility fixtures.</p>
 <p>Each file has one primary home below. Cross-references under <strong>Review against</strong> point to related checks and can repeat. Expand a group for the change, exact source files and a route back to the explanation. Paths starting with a crate name are relative to the repository's <code>datafusion/</code> directory.</p>
@@ -1567,7 +1968,7 @@ ORDER BY 1;</code></pre>
 </section>
 
 <section id="verification">
-<div class="eyebrow">Review the branch · 29 / 32</div>
+<div class="eyebrow">Review the branch · 31 / 34</div>
 <h2>How do we know a rewrite is right?</h2>
 <p>Several tests can pass for different reasons. A result can be correct because the old optimizer answered the query. A plan can look right and still give the wrong value. A second execution can fail after the first one passed. Each check below addresses a different question.</p>
 <h3>Compare with a direct interpretation</h3>
@@ -1794,7 +2195,7 @@ ORDER BY 1;</code></pre>
 </section>
 
 <section id="archive">
-<div class="eyebrow">Review the branch · 30 / 32</div>
+<div class="eyebrow">Review the branch · 32 / 34</div>
 <h2>Which historical failures did the branch replay?</h2>
 <p>The recorded replay contains <strong>127 result comparisons and three plan checks from 24 issue threads</strong>. Some are small variations or controls. The issue number links to the discussion. Each case name links directly to the checked-in SQL and its expected output.</p>
 <p><strong>Match</strong> means the observed result agreed with the archived expectation. <strong>Different rows</strong> means it ran and disagreed. <strong>Query error</strong> means the query failed. <strong>Explained</strong> means the engine produced a plan. It says nothing about what running that plan would return.</p>
@@ -1986,7 +2387,7 @@ ORDER BY 1;</code></pre>
 </section>
 
 <section id="evidence">
-<div class="eyebrow">Review the branch · 31 / 32</div>
+<div class="eyebrow">Review the branch · 33 / 34</div>
 <h2>What was run, and what can we reproduce?</h2>
 <h3>Run the worked examples</h3>
 <p>Build a DataFusion SQL session from <a href="https://github.com/corasaurus-hex/datafusion/commit/0d077eb96ef68201171621f2784996a5c4669c13">the reviewed commit</a>. The optimizer setting <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/common/src/config.rs#L1637-L1640">defaults to false</a>. These statements change the current session. The PostgreSQL dialect enables syntax such as <code>AS MATERIALIZED</code>.</p>
@@ -1996,7 +2397,7 @@ SET datafusion.optimizer.enable_top_down_decorrelation = true;</code></pre>
 <pre class="code sql"><code>RESET datafusion.optimizer.enable_top_down_decorrelation;
 RESET datafusion.sql_parser.dialect;</code></pre>
 <h3>Check every example from this guide</h3>
-<p>The <a href="001_neumann_subquery_correlation/examples.json" download>downloadable example set</a> contains the SQL and expected outcome for each of 32 cases, including both choices in the CASE animation. Thirty return rows. One fails during planning and one fails when a scalar requests its second row.</p>
+<p>The <a href="001_neumann_subquery_correlation/examples.json" download>downloadable example set</a> contains the SQL and expected outcome for each of 52 cases, including all four settings of the <a href="#first-query">first experiment</a>, the two joins, the <a href="#more-queries">fourteen variations</a> and both choices in the CASE animation. Fifty return rows. One fails during planning and one fails when a scalar requests its second row.</p>
 <p>Each case was checked on this branch with the setting on in the four layouts below. The file uses JSON null for a missing SQL value and text for other cell values, just as the result comparison reads them. Run the statements separately so that an expected error doesn't stop the remaining cases.</p>
 <h3>Run targeted tests from the repository root</h3>
 <p>The first command runs the integration suite containing the direct interpreter and the targeted Rust tests. The second runs the historical SQL harness. Some tests set their own session options. These commands do not change the compiled default.</p>
@@ -2031,7 +2432,7 @@ cargo test --profile ci --test sqllogictests -- decorrelation_issues.slt</code><
 </section>
 
 <section id="sources">
-<div class="eyebrow">Review the branch · 32 / 32</div>
+<div class="eyebrow">Review the branch · 34 / 34</div>
 <h2>Read the original arguments</h2>
 <p>Start with the dependent join and the duplicate-free domain. Then compare the top-down traversal with the paper's proof. The code links throughout this guide pin the exact revision. The branch comparison can move.</p>
 <ul class="reading-list">
