@@ -1,5 +1,5 @@
 {
-  "revision": "da9517056db79944a959e95bb13652cefa9cd31f",
+  "revision": "5e3f09359956c8c3e5f505f0f7c48e226df15d1b",
   "session": {
     "datafusion.optimizer.enable_top_down_decorrelation": true,
     "datafusion.sql_parser.dialect": "PostgreSQL"

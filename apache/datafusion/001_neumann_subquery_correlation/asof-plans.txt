@@ -1,0 +1,179 @@
+DataFusion 5e3f09359956c8c3e5f505f0f7c48e226df15d1b
+Lateral ASOF subgroup · four partitions
+Plans from the CI build. Exact counts are from separate metric reads.
+
+Q12 · One limit per key
+Right input by revision
+da9517056   48b11e386   5e3f09359
+2088960    8160    16384
+requests    matches    sum_ts    sum_v
+65536    60395    476228592    4404691
+
+Optimized logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+Physical plan
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[upper_v > v], projection=[ts@4, v@5]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q13 · All pairs
+Right input by revision
+da9517056   48b11e386   5e3f09359
+2088960    2088960    16384
+requests    matches    sum_ts    sum_v
+65536    60432    475978478    4413884
+
+Optimized logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+Physical plan
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[upper_v > v], projection=[ts@4, v@5]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q14 · No key
+Right input by revision
+da9517056   48b11e386   5e3f09359
+2088960    2088960    16384
+requests    matches    sum_ts    sum_v
+65536    64885    534517988    4972717
+
+Optimized logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, upper_v]
+        SubqueryAlias: r
+          SubqueryAlias: i
+            TableScan: observations projection=[ts, v]
+
+Physical plan
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[], match=[ts >= ts], bound=[upper_v > v], projection=[ts@2, v@3]
+          SortExec: expr=[ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [ts@0 ASC]
+            SortExec: expr=[ts@0 ASC], preserve_partitioning=[true]
+              DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q15 · Two bounds
+Right input by revision
+da9517056   48b11e386   5e3f09359
+128768    503    503
+requests    matches    sum_ts    sum_v
+65536    40552    237787036    5090816
+
+Optimized logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    MaterializedCte: name=__datafusion_binding_1
+      SubqueryAlias: l
+        TableScan: requests projection=[ts, k, upper_v, lower_v]
+      MaterializedCte: name=__datafusion_binding_5
+        Aggregate: groupBy=[[__datafusion_binding_2, __datafusion_binding_3, __datafusion_binding_4]], aggr=[[]]
+          Projection: l.k AS __datafusion_binding_2, l.upper_v AS __datafusion_binding_3, l.lower_v AS __datafusion_binding_4
+            MaterializedCteScan: name=__datafusion_binding_1 projection=[k, upper_v, lower_v]
+        Projection: r.ts, r.v
+          AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k, l.upper_v = r.__datafusion_binding_3, l.lower_v = r.__datafusion_binding_4]
+            MaterializedCteScan: name=__datafusion_binding_1
+            SubqueryAlias: r
+              Projection: i.k, i.ts, i.v, __datafusion_binding_3, __datafusion_binding_4
+                Inner Join: i.k = __datafusion_binding_2 Filter: i.v >= __datafusion_binding_4 AND i.v < __datafusion_binding_3
+                  SubqueryAlias: i
+                    TableScan: observations projection=[ts, k, v]
+                  MaterializedCteScan: name=__datafusion_binding_5
+
+Physical plan
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        MaterializedCteExec: name=__datafusion_binding_1
+          DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          MaterializedCteExec: name=__datafusion_binding_5
+            AggregateExec: mode=FinalPartitioned, gby=[__datafusion_binding_2@0 as __datafusion_binding_2, __datafusion_binding_3@1 as __datafusion_binding_3, __datafusion_binding_4@2 as __datafusion_binding_4], aggr=[]
+              RepartitionExec: partitioning=Hash([__datafusion_binding_2@0, __datafusion_binding_3@1, __datafusion_binding_4@2], 4), input_partitions=4
+                AggregateExec: mode=Partial, gby=[__datafusion_binding_2@0 as __datafusion_binding_2, __datafusion_binding_3@1 as __datafusion_binding_3, __datafusion_binding_4@2 as __datafusion_binding_4], aggr=[]
+                  ProjectionExec: expr=[k@0 as __datafusion_binding_2, upper_v@1 as __datafusion_binding_3, lower_v@2 as __datafusion_binding_4]
+                    MaterializedCteScanExec: name=__datafusion_binding_1, projection=[k, upper_v, lower_v]
+            AsOfJoinExec: on=[(k = k), (upper_v = __datafusion_binding_3), (lower_v = __datafusion_binding_4)], match=[ts >= ts], projection=[ts@5, v@6]
+              SortExec: expr=[k@1 ASC, upper_v@2 ASC, lower_v@3 ASC, ts@0 ASC], preserve_partitioning=[true]
+                MaterializedCteScanExec: name=__datafusion_binding_1
+              SortPreservingMergeExec: [k@0 ASC, __datafusion_binding_3@3 ASC, __datafusion_binding_4@4 ASC, ts@1 ASC]
+                SortExec: expr=[k@0 ASC, __datafusion_binding_3@3 ASC, __datafusion_binding_4@4 ASC, ts@1 ASC], preserve_partitioning=[true]
+                  HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(k@1, __datafusion_binding_2@0)], filter=v@0 >= __datafusion_binding_4@2 AND v@0 < __datafusion_binding_3@1, projection=[k@1, ts@0, v@2, __datafusion_binding_3@4, __datafusion_binding_4@5]
+                    CoalescePartitionsExec
+                      DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+                    MaterializedCteScanExec: name=__datafusion_binding_5
+
+Q16 · Skew
+Right input by revision
+da9517056   48b11e386   5e3f09359
+2088960    8160    16384
+requests    matches    sum_ts    sum_v
+65536    53000    258493417    846870
+
+Optimized logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+Physical plan
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[upper_v > v], projection=[ts@4, v@5]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]

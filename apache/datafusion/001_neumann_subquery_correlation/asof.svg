@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="404" viewBox="0 0 560 404" role="img" aria-labelledby="asof-title asof-desc">
+  <title id="asof-title">How the candidate list changes as time advances</title>
+  <desc id="asof-desc">At time 7 keep the first reading. By 10, keep times 7 and 9. Time 11 replaces time 9 because its value is lower. Time 12 replaces both remaining readings because its value is 1. For a limit of 2, time 7 wins until time 12.</desc>
+  <style>
+    text {font:20px Arial,sans-serif;fill:#14283d;text-anchor:middle}
+    .headline {font-weight:bold;fill:#315349}
+    .found {font-weight:bold;fill:#164d3e}
+    .kept {font-weight:bold;fill:white}
+    .row text {font:bold 21px Menlo,monospace;fill:#315349}
+    .gone {fill:#6b6050}
+  </style>
+  <rect width="560" height="404" rx="16" fill="#e5eeea"/>
+  <text class="headline" x="68" y="26">Request</text>
+  <text class="headline" x="68" y="48">time</text>
+  <text class="headline" x="175" y="40">Time 7</text>
+  <text class="headline" x="280" y="40">Time 9</text>
+  <text class="headline" x="385" y="40">Time 11</text>
+  <text class="headline" x="490" y="40">Time 12</text>
+  <g class="row">
+    <text x="68" y="95">7</text><text x="68" y="158">10</text>
+    <text x="68" y="221">11</text><text x="68" y="284">12</text>
+  </g>
+  <g fill="#c7fa89">
+    <rect x="130" y="63" width="90" height="50" rx="9"/>
+    <rect x="130" y="126" width="90" height="50" rx="9"/>
+    <rect x="130" y="189" width="90" height="50" rx="9"/>
+    <rect x="445" y="252" width="90" height="50" rx="9"/>
+  </g>
+  <g fill="#176353">
+    <rect x="235" y="126" width="90" height="50" rx="9"/>
+    <rect x="340" y="189" width="90" height="50" rx="9"/>
+  </g>
+  <g stroke="#92612e" stroke-dasharray="5 4" stroke-width="1.5" fill="#f9f4e6">
+    <rect x="235" y="189" width="90" height="50" rx="9"/>
+    <rect x="130" y="252" width="90" height="50" rx="9"/>
+    <rect x="340" y="252" width="90" height="50" rx="9"/>
+  </g>
+  <text class="found" x="175" y="95">v = 1</text>
+  <text class="found" x="175" y="158">v = 1</text>
+  <text class="found" x="175" y="221">v = 1</text>
+  <text class="found" x="490" y="284">v = 1</text>
+  <text class="kept" x="280" y="158">v = 3</text>
+  <text class="kept" x="385" y="221">v = 2</text>
+  <text class="gone" x="280" y="221">v = 3</text>
+  <text class="gone" x="175" y="284">v = 1</text>
+  <text class="gone" x="385" y="284">v = 2</text>
+  <path stroke="#92612e" stroke-width="2" d="M250 215h60M145 278h60M355 278h60"/>
+  <rect x="29" y="348" width="24" height="24" rx="5" fill="#c7fa89"/>
+  <text x="143" y="367">Wins for v &lt; 2</text>
+  <rect x="242" y="348" width="24" height="24" rx="5" fill="#176353"/>
+  <text x="304" y="367">Kept</text>
+  <rect x="362" y="348" width="24" height="24" rx="5" fill="#f9f4e6" stroke="#92612e" stroke-dasharray="4 3"/>
+  <text x="462" y="367">Just removed</text>
+</svg>

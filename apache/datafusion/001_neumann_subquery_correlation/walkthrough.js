@@ -647,10 +647,10 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
           <button type="button" data-mode="on">On</button>
           <button type="button" data-mode="off">Off</button>
         </div>
-        <label>Logical plan stage<select></select></label>
+        <label>Plan stage<select></select></label>
       </div>
       <p class="plan-rule" aria-live="polite"></p>
-      <pre class="plan-body" tabindex="0" aria-label="Recorded logical plan"></pre>
+      <pre class="plan-body" tabindex="0" aria-label="Recorded plan"></pre>
       <strong>Result of running the original query</strong>
       <pre class="result-rows" tabindex="0"></pre>
       <a href="#compare-runs">How to read these plans</a>`;
@@ -669,6 +669,7 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
       decorrelate_lateral_join: "After the lateral rule",
       scalar_subquery_to_join: "After the scalar rule",
       logical_plan: "Final logical plan",
+      physical_plan: "Physical plan",
     };
     function show(mode) {
       const {stages, result: outcome, failed} = record[mode];
@@ -679,7 +680,7 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
       select.replaceChildren(...names.map(name => new Option(labels[name] || "Analyzer error", name)));
       select.disabled = !names.length;
       if (!names.length) select.add(new Option("Planning stopped", ""));
-      select.value = names.findLast(name => !["initial_logical_plan", "logical_plan"].includes(name))
+      select.value = names.findLast(name => !["initial_logical_plan", "logical_plan", "physical_plan"].includes(name))
         ?? names.at(-1) ?? "";
       select.onchange = () => {
         rule.textContent = select.value || "No logical plan returned";
@@ -714,3 +715,65 @@ for (const button of grouping.querySelectorAll("button")) {
       : "Time 9 has value 3. It can compete only for request 2. Request 1 still has time 7.";
   });
 }
+
+const search = document.querySelector(".bound-search");
+const observations = [...search.querySelectorAll("[data-time]")].map(card => ({
+  card, time: Number(card.dataset.time), value: Number(card.dataset.value),
+}));
+
+function showCandidates() {
+  const until = Number(search.querySelector("[data-until][aria-pressed=true]").dataset.until);
+  const limit = search.querySelector("[data-limit][aria-pressed=true]").dataset.limit;
+  const kept = [];
+  for (const row of observations) {
+    if (row.time > until) break;
+    // A closer row with an equal or smaller value passes every limit the older one could pass.
+    while (kept.length && kept.at(-1).value >= row.value) kept.pop();
+    kept.push(row);
+  }
+
+  let low = 0;
+  let high = kept.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (limit !== "NULL" && kept[mid].value < Number(limit)) low = mid + 1;
+    else high = mid;
+  }
+  const winner = kept[low - 1];
+  for (const row of observations) {
+    const index = kept.indexOf(row);
+    const state = row.time > until ? "future" : index < 0 ? "removed" :
+      row === winner ? "winner" : index < low ? "eligible" : "outside";
+    row.card.dataset.state = state;
+    row.card.dataset.kept = String(index >= 0);
+    field(row.card, "status").textContent = {
+      future: "Later", removed: "Removed", winner: "Winner", eligible: "Earlier",
+      outside: limit === "NULL" ? "Unknown" : "Too high",
+    }[state];
+  }
+  field(search, "kept-times").textContent = kept.map(row => row.time).join(", ");
+  field(search, "answer").textContent = winner?.time ?? "NULL";
+  field(search, "why").textContent = {
+    7: "Only time 7 has arrived. Its value is 1.",
+    10: "Keep 7 and 9. The newer value 3 can fail a limit that accepts 1.",
+    11: "Remove 9. The newer value 2 passes every limit that accepted 3. Time 7 can still win.",
+    12: "Remove 11 and 7. The newest value 1 is as low as the smallest one so far.",
+  }[until];
+  field(search, "decision").textContent = limit === "NULL"
+    ? "Comparing with NULL gives UNKNOWN. The request stays, with no match."
+    : winner ? "Time " + winner.time + " is the latest with a value below " + limit + "."
+    : "No value is below " + limit + ". The request stays, with no match.";
+}
+
+for (const choice of search.querySelectorAll(".choice")) {
+  choice.addEventListener("click", event => {
+    const selected = event.target.closest("button");
+    if (!selected) return;
+    for (const button of choice.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button === selected));
+    }
+    showCandidates();
+  });
+}
+showCandidates();
+search.hidden = false;

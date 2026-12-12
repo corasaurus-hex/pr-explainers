@@ -13,7 +13,7 @@ import sys
 from textwrap import dedent
 
 root = Path(__file__).resolve().parent
-revision = 'da9517056db79944a959e95bb13652cefa9cd31f'
+revision = '5e3f09359956c8c3e5f505f0f7c48e226df15d1b'
 checkout = Path(sys.argv[1])
 module = 'top_down_decorrelation'
 
@@ -29,16 +29,17 @@ def excerpt(path, start, end, crate='optimizer'):
 snippets = {
     'prepare': excerpt(module, 86, 104),
     'scalar': excerpt(f'{module}/consumer', 120, 139),
-    'marks': excerpt(f'{module}/frontier/consumers', 391, 427),
+    'marks': excerpt(f'{module}/frontier/consumers', 419, 455),
     'presence': excerpt(f'{module}/frontier/aggregate', 308, 324),
     'rank': excerpt(f'{module}/frontier/ordered', 487, 497),
     'active': excerpt(f'{module}/frontier/sharing', 506, 534),
     'lookup': excerpt('scalar_subquery/lookup', 141, 158, 'physical-plan'),
+    'asof': excerpt('joins/asof_join', 1007, 1013, 'physical-plan'),
     'output': excerpt(module, 161, 164),
     'dependency': excerpt(module, 216, 225),
     'analyzer': excerpt('analyzer/mod', 165, 185),
     'consumer': excerpt(f'{module}/consumer', 20, 26),
-    'frontier': excerpt(f'{module}/frontier', 1051, 1064),
+    'frontier': excerpt(f'{module}/frontier', 1052, 1065),
     'empty': excerpt(f'{module}/frontier/aggregate', 335, 371),
 }
 sources = {}
