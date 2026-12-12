@@ -695,3 +695,22 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     show("on");
   });
 }
+
+const asofSearch = document.querySelector(".asof-search");
+const grouping = asofSearch.querySelector(".choice");
+grouping.hidden = false;
+for (const button of grouping.querySelectorAll("button")) {
+  button.addEventListener("click", () => {
+    const sharedTime = button.dataset.group === "time";
+    for (const option of grouping.querySelectorAll("button")) {
+      option.setAttribute("aria-pressed", String(option === button));
+    }
+    field(asofSearch, "times").textContent = sharedTime ? "7, 9" : "7";
+    const winner = field(asofSearch, "winner");
+    winner.textContent = sharedTime ? "9" : "7";
+    winner.classList.toggle("wrong-winner", sharedTime);
+    field(asofSearch, "explanation").textContent = sharedTime
+      ? "Request 1 gets time 9 from request 2’s list. Its value is 3, which breaks the first request’s limit of 2."
+      : "Time 9 has value 3. It can compete only for request 2. Request 1 still has time 7.";
+  });
+}

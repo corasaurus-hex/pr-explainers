@@ -1,5 +1,5 @@
 {
-  "revision": "0d077eb96ef68201171621f2784996a5c4669c13",
+  "revision": "da9517056db79944a959e95bb13652cefa9cd31f",
   "layout": {
     "partitions": 4,
     "batch_size": 8192
@@ -1061,6 +1061,23 @@
           "logical_plan": "Sort: customers.name ASC NULLS LAST\n  LeftSemi Join: customers.name = __correlated_sq_2.buyer\n    SubqueryAlias: customers\n      Projection: column1 AS name\n        Values: (Utf8(\"Ada\")), (Utf8(\"Ben\")), (Utf8(\"Cy\"))\n    SubqueryAlias: __correlated_sq_2\n      Projection: o.buyer\n        LeftSemi Join: o.amount = __correlated_sq_1.amount Filter: __correlated_sq_1.buyer = customers.name\n          SubqueryAlias: o\n            SubqueryAlias: orders\n              Projection: column1 AS buyer, column2 AS amount\n                Values: (Utf8(\"Ada\"), Int64(10)), (Utf8(\"Ada\"), Int64(30)), (Utf8(\"Cy\"), Int64(20))\n          SubqueryAlias: __correlated_sq_1\n            Projection: r.amount, r.buyer\n              SubqueryAlias: r\n                SubqueryAlias: refunds\n                  Projection: column1 AS buyer, column2 AS amount\n                    Values: (Utf8(\"Ada\"), Int64(20)), (Utf8(\"Cy\"), Int64(20))"
         },
         "result": "Schema error: No field named customers.name.\nValid fields are __correlated_sq_1.buyer.",
+        "failed": true
+      }
+    },
+    "53": {
+      "name": "ASOF with a lateral right input",
+      "on": {
+        "stages": {
+          "initial_logical_plan": "Sort: l.id ASC NULLS LAST\n  Projection: l.id, r.ts, r.v\n    AsOf Join: match=[l.ts >= r.ts], constraint=On\n      SubqueryAlias: l\n        Projection: column1 AS id, column2 AS ts, column3 AS upper_v\n          Values: (Int64(1), Int64(10), Int64(2)), (Int64(2), Int64(10), Int64(4))\n      SubqueryAlias: r\n        Subquery:\n          Projection: i.ts, i.v\n            Filter: i.v < outer_ref(l.upper_v)\n              SubqueryAlias: i\n                Projection: column1 AS ts, column2 AS v\n                  Values: (Int64(7), Int64(1)), (Int64(9), Int64(3))",
+          "top_down_decorrelation": "Sort: l.id ASC NULLS LAST\n  Projection: l.id, r.ts, r.v\n    MaterializedCte: name=__datafusion_binding_1\n      SubqueryAlias: l\n        Projection: column1 AS id, column2 AS ts, column3 AS upper_v\n          Values: (Int64(1), Int64(10), Int64(2)), (Int64(2), Int64(10), Int64(4))\n      MaterializedCte: name=__datafusion_binding_3\n        Distinct:\n          Projection: l.upper_v AS __datafusion_binding_2\n            MaterializedCteScan: name=__datafusion_binding_1\n        Projection: l.id, l.ts, l.upper_v, r.ts, r.v\n          AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.upper_v = r.__datafusion_binding_2]\n            MaterializedCteScan: name=__datafusion_binding_1\n            SubqueryAlias: r\n              Projection: i.ts, i.v, __datafusion_binding_2\n                Filter: i.v < __datafusion_binding_2\n                  Cross Join:\n                    SubqueryAlias: i\n                      Projection: column1 AS ts, column2 AS v\n                        Values: (Int64(7), Int64(1)), (Int64(9), Int64(3))\n                    MaterializedCteScan: name=__datafusion_binding_3",
+          "logical_plan": "Sort: l.id ASC NULLS LAST\n  MaterializedCte: name=__datafusion_binding_1\n    SubqueryAlias: l\n      Projection: column1 AS id, column2 AS ts, column3 AS upper_v\n        Values: (Int64(1), Int64(10), Int64(2)), (Int64(2), Int64(10), Int64(4))\n    MaterializedCte: name=__datafusion_binding_3\n      Aggregate: groupBy=[[__datafusion_binding_2]], aggr=[[]]\n        Projection: l.upper_v AS __datafusion_binding_2\n          MaterializedCteScan: name=__datafusion_binding_1 projection=[upper_v]\n      Projection: l.id, r.ts, r.v\n        AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.upper_v = r.__datafusion_binding_2]\n          MaterializedCteScan: name=__datafusion_binding_1\n          SubqueryAlias: r\n            Inner Join:  Filter: i.v < __datafusion_binding_2\n              SubqueryAlias: i\n                Projection: column1 AS ts, column2 AS v\n                  Values: (Int64(7), Int64(1)), (Int64(9), Int64(3))\n              MaterializedCteScan: name=__datafusion_binding_3"
+        },
+        "result": "id · ts · v\n(1, 7, 1)\n(2, 9, 3)",
+        "failed": false
+      },
+      "off": {
+        "stages": {},
+        "result": "Error during planning: ASOF JOIN does not support a correlated LATERAL right operand",
         "failed": true
       }
     }

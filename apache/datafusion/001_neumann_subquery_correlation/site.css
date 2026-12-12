@@ -531,3 +531,8 @@ html { scroll-behavior: auto; }
 .equivalent :not(pre) > code { background: #deede4; }
 .outcomes b { font-weight: 750; color: #0c5943; background: #d9f5e6; }
 .outcomes div + div b { color: #7f3400; background: #ffe6c5; }
+
+.asof-search .sample { margin: .85rem 0; }
+.asof-search th { overflow-wrap: anywhere; }
+.asof-search [data-winner] { background: #d9f5e6; color: #0c5943; font-weight: 750; }
+.asof-search .wrong-winner[data-winner] { background: #ffe6c5; color: #7f3400; }

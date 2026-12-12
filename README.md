@@ -26,7 +26,7 @@ These are design choices informed by the research. Browser checks verify layout 
 
 ## DataFusion sources
 
-The walkthrough models the SQL examples in the browser. Its Rust excerpts come from [Apache DataFusion at the reviewed revision](https://github.com/corasaurus-hex/datafusion/tree/0d077eb96ef68201171621f2784996a5c4669c13). The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany those excerpts.
+The walkthrough models the SQL examples in the browser. Its Rust excerpts come from [Apache DataFusion at the reviewed revision](https://github.com/corasaurus-hex/datafusion/tree/da9517056db79944a959e95bb13652cefa9cd31f). The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany those excerpts.
 
 Edit the SVG files directly. To regenerate the 8× PNG downloads and the embedded source listings, install uv and librsvg, then run the following from the repository root. The DataFusion checkout must contain the pinned commit.
 

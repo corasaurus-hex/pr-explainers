@@ -13,7 +13,7 @@ import sys
 from textwrap import dedent
 
 root = Path(__file__).resolve().parent
-revision = '0d077eb96ef68201171621f2784996a5c4669c13'
+revision = 'da9517056db79944a959e95bb13652cefa9cd31f'
 checkout = Path(sys.argv[1])
 module = 'top_down_decorrelation'
 
@@ -28,7 +28,7 @@ def excerpt(path, start, end, crate='optimizer'):
 
 snippets = {
     'prepare': excerpt(module, 86, 104),
-    'scalar': excerpt(f'{module}/consumer', 119, 138),
+    'scalar': excerpt(f'{module}/consumer', 120, 139),
     'marks': excerpt(f'{module}/frontier/consumers', 391, 427),
     'presence': excerpt(f'{module}/frontier/aggregate', 308, 324),
     'rank': excerpt(f'{module}/frontier/ordered', 487, 497),
@@ -37,8 +37,8 @@ snippets = {
     'output': excerpt(module, 161, 164),
     'dependency': excerpt(module, 216, 225),
     'analyzer': excerpt('analyzer/mod', 165, 185),
-    'consumer': excerpt(f'{module}/consumer', 20, 25),
-    'frontier': excerpt(f'{module}/frontier', 1025, 1038),
+    'consumer': excerpt(f'{module}/consumer', 20, 26),
+    'frontier': excerpt(f'{module}/frontier', 1051, 1064),
     'empty': excerpt(f'{module}/frontier/aggregate', 335, 371),
 }
 sources = {}

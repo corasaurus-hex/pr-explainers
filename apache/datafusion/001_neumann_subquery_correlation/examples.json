@@ -1,5 +1,5 @@
 {
-  "revision": "0d077eb96ef68201171621f2784996a5c4669c13",
+  "revision": "da9517056db79944a959e95bb13652cefa9cd31f",
   "session": {
     "datafusion.optimizer.enable_top_down_decorrelation": true,
     "datafusion.sql_parser.dialect": "PostgreSQL"
@@ -901,6 +901,22 @@
       "rows": [
         [
           "Cy"
+        ]
+      ]
+    },
+    {
+      "name": "ASOF with a lateral right input",
+      "sql": "SELECT l.id, r.ts, r.v\nFROM (VALUES (1, 10, 2), (2, 10, 4)) l(id, ts, upper_v)\nASOF JOIN LATERAL (\n  SELECT i.ts, i.v\n  FROM (VALUES (7, 1), (9, 3)) i(ts, v)\n  WHERE i.v < l.upper_v\n) r MATCH_CONDITION (l.ts >= r.ts)\nORDER BY l.id;",
+      "rows": [
+        [
+          "1",
+          "7",
+          "1"
+        ],
+        [
+          "2",
+          "9",
+          "3"
         ]
       ]
     }
