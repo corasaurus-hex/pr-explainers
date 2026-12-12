@@ -19,7 +19,7 @@
     <rect x="30" y="304" width="480" height="40" rx="6"/>
   </g>
   <text x="44" y="139" class="step">Prepare</text><text x="153" y="139">Prune and lower supported forms</text>
-  <text x="44" y="187" class="step">Index</text><text x="153" y="187">Record owners and uses</text>
+  <text x="44" y="187" class="step">Index</text><text x="153" y="187">Resolve outer references</text>
   <text x="44" y="235" class="step">Rewrite</text><text x="153" y="235">Build the plan for distinct keys</text>
   <text x="44" y="283" class="step">Lower</text><text x="153" y="283">Handle guarded expressions</text>
   <text x="44" y="331" class="step">Check</text><text x="153" y="331">Verify the output schema</text>

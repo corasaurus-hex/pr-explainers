@@ -136,7 +136,7 @@
       ]
     },
     {
-      "name": "Nested owner and item key",
+      "name": "Order and item keys from two outer queries",
       "sql": "WITH orders(k) AS (VALUES (1), (2)),\n     items(k) AS (VALUES (10), (20)),\n     allowed(order_k, item_k) AS (VALUES (1, 10))\nSELECT o.k FROM orders o\nWHERE EXISTS (\n  SELECT 1 FROM items i\n  WHERE EXISTS (\n    SELECT 1 FROM allowed a\n    WHERE a.order_k = o.k\n      AND a.item_k = i.k\n  )\n)\nORDER BY o.k;",
       "rows": [
         [
