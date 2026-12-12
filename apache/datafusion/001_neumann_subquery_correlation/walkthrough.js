@@ -1,26 +1,74 @@
 "use strict";
 
-const outer = [["A", 1], ["B", 1], ["C", 2], ["D", null]];
-const items = [[1, 10], [1, 20], [null, 99], [99, 8]];
+const outer = [["A", 7], ["B", 7], ["C", 9], ["D", null]];
+const items = [[7, 10], [7, 20], [7, 20], [7, 30], [null, 99], [99, 8]];
 const sqlEqual = (left, right) => left === null || right === null ? null : left === right;
 const keys = [...new Set(outer.map((row) => row[1]))];
 const matched = keys.flatMap((key) =>
   items.filter(([inner]) => sqlEqual(key, inner) === true).map(([, amount]) => [key, amount]));
-const counts = keys.map((key) =>
-  [key, new Set(matched.filter(([bound]) => Object.is(key, bound)).map(([, amount]) => amount)).size]);
+const counts = keys.map((key) => {
+  const amounts = matched.filter(([bound]) => Object.is(key, bound)).map(([, amount]) => amount);
+  return [key, new Set(amounts.filter(amount => amount !== null)).size];
+});
+const groups = counts.filter(([key]) => matched.some(([k]) => Object.is(k, key)));
 const answers = outer.map(([id, key]) => [id, counts.find(([bound]) => Object.is(key, bound))[1]]);
 const table = (name, columns, rows, tones = []) => ({name, columns, rows, tones});
 
-const outerRows = table("Outer input", ["Row", "k"], outer, ["active", "active", "", "unknown"]);
+const outerRows = table("Orders", ["id", "k"], outer, ["active", "active", "", "unknown"]);
 const domainRows = table("Binding domain", ["k"], keys.map((key) => [key]), ["active", "", "unknown"]);
 const groupRows = table("All counts", ["k", "n"], counts, ["active", "", "unknown"]);
+function caseExample(key) {
+  const inner = [[1, 10], [1, 20], [2, 7]];
+  const keys = [1, 2];
+  const selected = inner.filter(([k]) => k === key);
+  const failed = selected.length > 1;
+  const result = failed ? "Scalar subquery returned more than one row" : "Result   (1, NULL)   (2, 7)";
+  const tones = keys.map(k => k === key ? "active" : "quiet");
+  const steps = [
+    {
+      title: "Two outer rows reach CASE",
+      text: `Only key ${key} satisfies WHEN. The other key does not request a scalar value.`,
+      label: `CASE WHEN o.k = ${key} THEN … END`, note: "1 selected key",
+      tables: [
+        table("Outer input", ["k", "WHEN"], keys.map(k => [k, k === key ? "TRUE" : "FALSE"]), tones),
+        table("Inner input", ["k", "v"], inner, inner.map(([k]) => k === key ? "active" : "quiet")),
+      ],
+      link: ["Read the CASE query", "#execution"],
+    },
+    {
+      title: `Key ${key} requests a scalar`,
+      text: failed ? "Key 1 matches both 10 and 20. Seeing a second row violates the scalar’s one-row limit."
+        : "Key 2 matches only 7. Key 1 has two candidates, but its arm is skipped.",
+      label: "Which scalar runs?", note: failed ? "2 matching rows" : "1 matching row",
+      tables: [
+        table("Scalar use", ["k", "Demand"], keys.map(k => [k, k === key ? "Selected" : "Skipped"]), tones),
+        table("Selected input", ["k", "v"], selected, selected.map(() => "active")),
+      ],
+      link: ["Read about demand-aware execution", "#execution"],
+    },
+    failed ? {
+      title: "The query fails",
+      text: "The error applies to the whole statement. There is no result table with an error in one cell.",
+      label: "Cardinality error", note: "Query failed", error: result,
+      link: ["Trace the scalar check", "#execution"],
+    } : {
+      title: "Preserve both outer rows",
+      text: "With no ELSE, CASE returns NULL for key 1. Key 2 gets the value from its single matching row.",
+      label: "Final result", note: "2 rows",
+      tables: [table("Output", ["k", "v"], keys.map(k => [k, k === key ? selected[0][1] : null]), ["unknown", "active"])],
+      link: ["Trace the scalar check", "#execution"],
+    },
+  ];
+  return {steps, result, failed};
+}
+
 const exampleSteps = {
   domain: [
     {
       title: "Four orders ask for counts",
-      text: "Each order asks how many distinct amounts appear on items with the same key, k. Orders A and B ask about key 1.",
-      label: "SQL input", note: "4 outer rows",
-      tables: [outerRows, table("Inner input", ["k", "amount"], items, ["active", "active", "unknown", "quiet"])],
+      text: "The orders table supplies a lookup key, k. Only rows from the items table contribute amounts to the count.",
+      label: "SQL input", note: "4 orders · 6 items",
+      tables: [outerRows, table("Items", ["k", "amount"], items, ["active", "active", "active", "active", "unknown", "quiet"])],
       link: ["Read the SQL example", "#background"],
     },
     {
@@ -32,23 +80,31 @@ const exampleSteps = {
     },
     {
       title: "Apply the inner SQL predicate",
-      text: "Ordinary SQL equality matches the two rows for key 1. The NULL item and the item with key 99 match no order.",
-      label: "Only TRUE passes WHERE", note: "2 matched input rows",
-      tables: [domainRows, table("After i.k = o.k", ["k", "amount"], matched, ["active", "active"])],
+      text: "Four items have key 7. No item has key 9. The item with a NULL key fails the equality test, even for order D.",
+      label: "Only TRUE passes WHERE", note: "4 matching items",
+      tables: [domainRows, table("Matched items", ["k", "amount"], matched, matched.map(() => "active"))],
       link: ["Read the operator contracts", "#contracts"],
     },
     {
-      title: "Complete the empty groups",
-      text: "COUNT on empty input returns zero. Only key 1 has a group. Fill in the missing counts for key 2 and NULL.",
+      title: "Count distinct amounts",
+      text: "Key 7 has four matches. The two 20s contribute one distinct amount. That leaves 10, 20 and 30, so the count is 3.",
+      label: "COUNT(DISTINCT amount)", note: "1 populated group",
+      tables: [table("Matched items", ["k", "amount"], matched, matched.map(() => "active")),
+        table("Group count", ["k", "n"], groups, ["active"])],
+      link: ["See how the count works", "#background"],
+    },
+    {
+      title: "Restore the missing keys",
+      text: "A left join from the distinct keys restores key 9 and the NULL key. Both had empty input, so COUNT gives them zero.",
       label: "COUNT(DISTINCT amount) per binding", note: "3 answers",
-      tables: [table("Real groups", ["k", "n"], [[1, 2]], ["active"]), groupRows],
+      tables: [table("Group count", ["k", "n"], groups, ["active"]), groupRows],
       link: ["Read the empty-input contract", "#contracts"],
     },
     {
       title: "Return to the original rows",
-      text: "A and B both receive 2. NULL-safe binding identity reconnects D to its zero. The SQL predicate inside the subquery still uses ordinary equality.",
+      text: "A and B each get the count for key 7. C gets zero for key 9. The NULL-safe return join gives D its zero too.",
       label: "Attach group results by binding identity", note: "4 output rows",
-      tables: [groupRows, table("Final result", ["Row", "n"], answers, ["active", "active", "", "unknown"])],
+      tables: [groupRows, table("Final result", ["id", "n"], answers, ["active", "active", "", "unknown"])],
       link: ["Find the reconnection in the code", "#review"],
     },
   ],
@@ -77,31 +133,7 @@ const exampleSteps = {
       link: ["See the IN query", "#membership-sql"],
     },
   ],
-  demand: [
-    {
-      title: "Two outer rows reach CASE",
-      text: "The WHEN clause asks for a scalar only when k = 2. The inner input shows the candidates for each key.",
-      label: "CASE WHEN k = 2 THEN scalar END", note: "1 selected / 2 outer rows",
-      tables: [table("Outer input", ["k", "WHEN"], [[1, "FALSE"], [2, "TRUE"]], ["quiet", "active"]),
-        table("Inner input", ["k", "v"], [[1, 10], [1, 20], [2, 7]], ["quiet", "quiet", "active"])],
-      link: ["Read the CASE query", "#execution"],
-    },
-    {
-      title: "Only key 2 demands a scalar",
-      text: "For key 2 the inner query returns just 7. Key 1 would fail the scalar cardinality check if requested. Its arm is skipped in this query.",
-      label: "Which scalar runs?", note: "1 cardinality check",
-      tables: [table("Scalar use", ["k", "Demand"], [[1, "Skipped"], [2, "Selected"]], ["quiet", "active"]),
-        table("Selected input", ["k", "v"], [[2, 7]], ["active"])],
-      link: ["Read about demand-aware execution", "#execution"],
-    },
-    {
-      title: "Preserve both outer rows",
-      text: "CASE yields NULL for the skipped arm and returns 7 for the selected arm. A rewrite that raised an error for the two unrequested rows of key 1 would change the query.",
-      label: "Final result", note: "2 rows",
-      tables: [table("Output", ["k", "v"], [[1, null], [2, 7]], ["unknown", "active"])],
-      link: ["Trace the physical execution boundary", "#execution"],
-    },
-  ],
+  demand: caseExample(2).steps,
   order: [
     {
       title: "Each key has its own candidate rows",
@@ -181,7 +213,14 @@ function render() {
   find("stage-text").textContent = step.text;
   find("scene-label").textContent = step.label;
   find("scene-note").textContent = step.note;
-  find("scene").replaceChildren(...step.tables.map(makeTable));
+  if (step.error) {
+    const error = document.createElement("p");
+    error.className = "query-error";
+    error.textContent = step.error;
+    find("scene").replaceChildren(error);
+  } else {
+    find("scene").replaceChildren(...step.tables.map(makeTable));
+  }
   const link = find("stage-source");
   link.textContent = step.link[0];
   link.href = step.link[1];
@@ -194,10 +233,11 @@ function render() {
   find("announcement").textContent = `${count}. ${step.title}`;
 }
 
-function pick(tab, focus = false) {
+function pick(tab, focus = false, start = 0) {
   stop();
   example = tab.dataset.example;
-  position = 0;
+  panel.querySelector(".walk-guard").hidden = example !== "demand";
+  position = start;
   for (const item of tabs) {
     item.setAttribute("aria-selected", String(item === tab));
     item.tabIndex = item === tab ? 0 : -1;
@@ -252,10 +292,10 @@ for (const code of document.querySelectorAll("[data-rust]")) {
 }
 
 const routeText = {
-  shared: "A and B share key 1. One count of 2 goes back to both orders.",
-  empty: "C asks about key 2. No item matches, so its count is zero.",
+  shared: "A and B share key 7. The four item amounts give three distinct values, so both orders get 3.",
+  empty: "C is an order with key 9. No item has key 9, so there are zero amounts to count.",
   null: "D asks about NULL. Even the NULL item fails the equality test. D still gets its zero.",
-  all: "Four orders ask about three keys. Every order gets its own answer.",
+  all: "For each order, count the different amounts on items with the same key. The two 20s count once.",
 };
 
 const map = document.querySelector(".binding-map");
@@ -301,16 +341,21 @@ const guardCaption = diagram.querySelector("figcaption");
 const originalCaption = guardCaption.textContent;
 const originalAlt = guardImage.alt;
 const diagramPath = guardImage.src.slice(0, guardImage.src.lastIndexOf("/") + 1);
+const condition = find("condition");
 function selectGuard(selected) {
+  const current = caseExample(Number(selected));
+  exampleSteps.demand = current.steps;
+  condition.value = selected;
+  if (example === "demand") pick(document.getElementById("tab-demand"), false, position);
   for (const button of chooser.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(selected === button.dataset.guard));
   }
   guardSQL.textContent = originalQuery.replace("WHEN o.k = 2", "WHEN o.k = " + selected);
-  chooser.dataset.error = String(selected === "1");
-  const file = selected === "1" ? "demand-error" : "demand";
+  chooser.dataset.error = String(current.failed);
+  const file = current.failed ? "demand-error" : "demand";
   guardImage.src = diagramPath + file + ".svg";
-  guardImage.alt = selected === "1" ? "Key 1 requests a scalar with two candidates, so the query fails." : originalAlt;
-  guardCaption.textContent = selected === "1"
+  guardImage.alt = current.failed ? "Key 1 requests a scalar with two candidates, so the query fails." : originalAlt;
+  guardCaption.textContent = current.failed
     ? "Key 1 needs a single value. Seeing a second candidate stops the whole query."
     : originalCaption;
   diagram.querySelector("[data-svg]").dataset.svg = file;
@@ -318,10 +363,9 @@ function selectGuard(selected) {
   const [svg, png] = diagram.querySelectorAll("a[download]");
   svg.href = guardImage.src;
   png.href = diagramPath + file + "@8x.png";
-  chooser.querySelector("output").textContent = selected === "1"
-    ? "Scalar subquery returned more than one row"
-    : "Result   (1, NULL)   (2, 7)";
+  chooser.querySelector("output").textContent = current.result;
 }
+condition.addEventListener("change", () => selectGuard(condition.value));
 chooser.hidden = false;
 chooser.addEventListener("click", event => {
   if (event.target.dataset.guard) selectGuard(event.target.dataset.guard);

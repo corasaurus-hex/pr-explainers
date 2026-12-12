@@ -31,8 +31,8 @@
       <div class="hero-links"><a class="primary" href="#walkthrough">Follow the rows ↓</a><a class="secondary" href="#background">Read the SQL</a></div>
     </div>
     <figure class="hero-diagram">
-      <div class="binding-map"><img src="001_neumann_subquery_correlation/bindings.svg" width="580" height="342" fetchpriority="high" alt="Outer rows A and B both have key 1. They share a binding and each gets its own count of 2. C has key 2 and D has NULL. Both receive zero."></div>
-      <figcaption><div class="trace" role="group" aria-label="Highlight a path through the query" hidden><button type="button" data-lane="shared" aria-pressed="false">A + B</button><button type="button" data-lane="empty" aria-pressed="false">C</button><button type="button" data-lane="null" aria-pressed="false">D</button><button type="button" data-lane="all" aria-pressed="true">All rows</button></div><span class="trace-text" aria-live="polite">Four orders ask about three keys. Every order gets its own answer.</span></figcaption>
+      <div class="binding-map"><img src="001_neumann_subquery_correlation/bindings.svg" width="580" height="439" fetchpriority="high" alt="Orders A and B have key 7. Their four matching items have three distinct amounts. C has key 9, which no item has. D has a NULL key. Both counts are zero."></div>
+      <figcaption><div class="trace" role="group" aria-label="Highlight a path through the query" hidden><button type="button" data-lane="shared" aria-pressed="false">A + B</button><button type="button" data-lane="empty" aria-pressed="false">C</button><button type="button" data-lane="null" aria-pressed="false">D</button><button type="button" data-lane="all" aria-pressed="true">All rows</button></div><span class="trace-text" aria-live="polite">For each order, count the different amounts on items with the same key. The two 20s count once.</span></figcaption>
       <details class="svg-toggle" data-svg="bindings"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/bindings.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/bindings@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
     </figure>
   </section>
@@ -49,16 +49,22 @@
         </div>
         <div class="work-main">
           <div class="work-copy">
-            <div class="stage-count" data-stage-count>Step 1 of 5</div>
+            <label class="walk-guard" hidden>Condition
+              <select data-condition>
+                <option value="2">WHEN o.k = 2</option>
+                <option value="1">WHEN o.k = 1</option>
+              </select>
+            </label>
+            <div class="stage-count" data-stage-count>Step 1 of 6</div>
             <h3 data-stage-title>Four orders ask for counts</h3>
-            <p data-stage-text>Each order asks how many distinct amounts appear on items with the same key, k. Orders A and B ask about key 1.</p>
+            <p data-stage-text>The orders table supplies a lookup key, k. Only rows from the items table contribute amounts to the count.</p>
             <a class="work-source" data-stage-source href="#background">Read the SQL example</a>
             <div class="stage-pills" role="group" data-stages aria-label="Steps"></div>
           </div>
           <div class="scene" id="scene" role="tabpanel" aria-labelledby="tab-domain" tabindex="0">
             <div class="scene-header"><span data-scene-label>Current rows</span><span data-scene-note></span></div>
             <div class="scene-body" data-scene>
-              <table class="data-grid"><caption>Outer input</caption><thead><tr><th>Row</th><th>k</th></tr></thead><tbody><tr><td>A</td><td>1</td></tr><tr><td>B</td><td>1</td></tr><tr><td>C</td><td>2</td></tr><tr><td>D</td><td>NULL</td></tr></tbody></table>
+              <table class="data-grid"><caption>Orders</caption><thead><tr><th>id</th><th>k</th></tr></thead><tbody><tr><td>A</td><td>7</td></tr><tr><td>B</td><td>7</td></tr><tr><td>C</td><td>9</td></tr><tr><td>D</td><td>NULL</td></tr></tbody></table>
             </div>
           </div>
         </div>
@@ -84,9 +90,10 @@
         <h2>What makes a subquery correlated?</h2>
         <p>A <strong>subquery</strong> is a query inside another query. It is <strong>correlated</strong> when it refers to a column from an enclosing query. Here <code>i.k</code> belongs to the inner query and <code>o.k</code> comes from the current outer row.</p>
         <pre class="code sql" data-query="1"><code>WITH orders(id, k) AS (
-  VALUES ('A', 1), ('B', 1), ('C', 2), ('D', NULL)
+  VALUES ('A', 7), ('B', 7), ('C', 9), ('D', NULL)
 ), items(k, amount) AS (
-  VALUES (1, 10), (1, 20), (NULL, 99), (99, 8)
+  VALUES (7, 10), (7, 20), (7, 20), (7, 30),
+         (NULL, 99), (99, 8)
 )
 SELECT o.id, (
   SELECT COUNT(DISTINCT i.amount)
@@ -95,13 +102,14 @@ SELECT o.id, (
 ) AS n
 FROM orders AS o
 ORDER BY o.id;</code></pre>
-        <p>For A and B, the inner filter sees the same key and counts two amounts. C has no matches. D also has no matches because <code>NULL = NULL</code> evaluates to <strong>UNKNOWN</strong> and <code>WHERE</code> keeps rows only when the predicate is true.</p>
-        <p>The query returns <code>(A, 2), (B, 2), (C, 0), (D, 0)</code>. Each order needs exactly one count, even when there are no items to count.</p>
+        <p>Orders A and B both have key 7. Four items match. Their amounts are 10, 20, 20 and 30. <code>COUNT(DISTINCT i.amount)</code> counts the repeated 20 once, so each order gets 3.</p>
+        <p>Order C has key 9. There’s no item with that key, so C gets 0. Order D also gets 0 because <code>NULL = NULL</code> evaluates to <strong>UNKNOWN</strong> and <code>WHERE</code> keeps rows only when the predicate is true.</p>
+        <p>The query returns <code>(A, 3), (B, 3), (C, 0), (D, 0)</code>. Each order needs exactly one count, even when there are no items to count.</p>
         <p>You can read the subquery as a function of <code>o.k</code>. Calling that function for every order would repeat work for A and B.</p>
-        <p><strong>Decorrelation</strong>, also called <strong>unnesting</strong>, rewrites this dependency as relational operations such as joins and grouping. When evaluation can be shared, one result for key 1 is enough for both orders.</p>
+        <p><strong>Decorrelation</strong>, also called <strong>unnesting</strong>, rewrites this dependency as relational operations such as joins and grouping. When evaluation can be shared, one result for key 7 is enough for both orders.</p>
         <div class="inset">
           <h3>What can we share?</h3>
-          <dl><dt>Binding</dt><dd>The tuple of outer values supplied to an inner query. The running example needs only <code>o.k</code>.</dd><dt>Binding domain</dt><dd>The table of distinct bindings for this computation. Here it contains <code>1</code>, <code>2</code>, and <code>NULL</code>.</dd><dt>Bag</dt><dd>A collection that retains repeated rows. The outer input is a bag. Even two identical orders would still get separate output rows.</dd></dl>
+          <dl><dt>Binding</dt><dd>The tuple of outer values supplied to an inner query. The running example needs only <code>o.k</code>.</dd><dt>Binding domain</dt><dd>The table of distinct bindings for this computation. Here it contains <code>7</code>, <code>9</code>, and <code>NULL</code>.</dd><dt>Bag</dt><dd>A collection that retains repeated rows. The outer input is a bag. Even two identical orders would still get separate output rows.</dd></dl>
         </div>
       </section>
 
@@ -138,8 +146,8 @@ FROM orders o ORDER BY o.k;</code></pre>
         <p>The <a href="https://doi.org/10.18420/BTW2025-01">top-down algorithm</a> tracks those dependencies as it descends through the query. A nested query can need a grandparent’s key even if its parent never displays it. Knowing all the owners and uses before rewriting tells the parent which keys it must carry.</p>
         <p>In this branch, a pass in the analyzer records each dependency alongside the logical plan. The analyzer checks a query and resolves its types before optimization. It runs when <code>enable_top_down_decorrelation</code> is on and the plan qualifies. The option is off by default. <a href="#evidence">Run it in a session</a>.</p>
         <figure class="chapter-figure">
-          <img src="001_neumann_subquery_correlation/architecture.svg" width="540" height="394" loading="lazy" alt="After configured analyzer rules, the pass binds references, selects a route, rewrites and checks output. Set lowering and the executable check follow.">
-          <figcaption>The analyzer resolves and checks the logical plan. The usual optimizer can then simplify the joins, filters and groups it receives.</figcaption>
+          <img src="001_neumann_subquery_correlation/architecture.svg" width="540" height="514" loading="lazy" alt="For this count, the pass prepares the input, indexes bindings, rewrites, lowers guarded uses and checks the schema. Set lowering, executable validation and a stream check precede optimization.">
+          <figcaption>The counting query takes the bounded rewrite. After the analyzer checks the plan, the <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/core/src/execution/session_state.rs#L914-L931">session checks for live stream subqueries</a>. This example has none.</figcaption>
           <details class="svg-toggle" data-svg="architecture"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/architecture.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/architecture@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
         </figure>
         <h3>1. Resolve who owns each value</h3>
@@ -174,26 +182,27 @@ ORDER BY o.k;</code></pre>
         <h3>3. Carry the binding only where it is needed</h3>
         <p>Start at the count. Does anything below it read <code>o.k</code>? Yes, the filter does. Go down one more level. Reading <code>items</code> itself needs no outer value. That boundary is where <code>Frontier::rewrite</code> can attach the domain.</p>
         <figure class="chapter-figure">
-          <img src="001_neumann_subquery_correlation/traversal.svg" width="540" height="402" loading="lazy" alt="The count and filter depend on the outer key. Attach keys at the independent items input. On the return path filter by key, count and fill missing counts.">
-          <figcaption>Read down the left side and up the right. The arrows follow the optimizer’s traversal. The engine can choose a different order to execute the resulting joins.</figcaption>
+          <img src="001_neumann_subquery_correlation/traversal.svg" width="540" height="524" loading="lazy" alt="Of the three keys only 7 has matches. Its four items form one group with three distinct amounts. Joining from the keys restores three counts. Joining from the orders restores all four result rows.">
+          <figcaption>Read down the left and up the right. The arrows trace the rewrite. The numbers show rows from the executed query. Here <code>d.k</code> is a key from the distinct binding domain.</figcaption>
           <details class="svg-toggle" data-svg="traversal"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/traversal.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/traversal@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
         </figure>
-        <p>Conceptually the independent input pairs with each binding. The filter then compares local columns. An optimizer can combine that cross join and filter into an equality join. In the running query, the physical plan uses a hash join.</p>
+        <p>Conceptually the independent input pairs with each binding. The filter then compares local columns. An optimizer can combine that cross join and filter into an equality join. The physical plan for this query uses a hash join. It finds four matches, all for key 7. The two left joins above it use NULL-safe key equality.</p>
         <details class="code-details"><summary>See the exact condition for attaching the domain</summary><pre class="code"><code data-rust="frontier"></code></pre><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1025-L1038">View the surrounding Rust</a></details>
         <h3>4. Bring back the missing answers</h3>
-        <p>Only key 1 survives the filter. Grouping the two matching items produces a single row, <code>(1, 2)</code>. We owe two more answers.</p>
+        <p>Only key 7 survives the filter. Grouping the four matching items produces one row, <code>(7, 3)</code>. Keys 9 and NULL still need answers.</p>
         <p>The branch <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L289-L370">adds a presence marker</a> to every real group and left joins the groups to the domain. If the marker is missing, it asks the aggregate what it returns on zero rows. A real group whose aggregate value happens to be NULL still has its marker.</p>
         <details class="code-details"><summary>See how DataFusion supplies zero rows</summary><pre class="code"><code data-rust="empty"></code></pre><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L335-L350">View the surrounding Rust</a></details>
-        <p>That leaves the three binding results <code>(1, 2)</code>, <code>(2, 0)</code> and <code>(NULL, 0)</code>. The final join restores the four orders. Key 1 goes to A and B. Order D gets the count for the NULL binding.</p>
+        <p>That leaves the three binding results <code>(7, 3)</code>, <code>(9, 0)</code> and <code>(NULL, 0)</code>. The final join restores the four orders. A and B both get the count for key 7. Order D gets the count for the NULL binding.</p>
         <div class="inset"><h3>Why does NULL match on the way back?</h3>
         <p>The filter asks whether an item qualifies. <code>NULL = NULL</code> is UNKNOWN, so D has no qualifying items.</p>
         <p>The return join asks who owns the answer we already computed. <code>NULL IS NOT DISTINCT FROM NULL</code> is true. Otherwise D could lose its zero and get a padded NULL.</p></div>
         <details class="code-details"><summary>Compare with an equivalent SQL rewrite</summary>
           <p>This query is executable. It spells out the <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L77-L145">shared input and binding domain</a> as named queries, or common table expressions (CTEs). <code>COALESCE</code> works here because a real <code>COUNT</code> is never NULL. The marker lets the general rewrite handle aggregates that can return NULL.</p>
           <pre class="code sql" data-query="5"><code>WITH orders(id, k) AS (
-  VALUES ('A', 1), ('B', 1), ('C', 2), ('D', NULL)
+  VALUES ('A', 7), ('B', 7), ('C', 9), ('D', NULL)
 ), items(k, amount) AS (
-  VALUES (1, 10), (1, 20), (NULL, 99), (99, 8)
+  VALUES (7, 10), (7, 20), (7, 20), (7, 30),
+         (NULL, 99), (99, 8)
 ), bindings AS (
   SELECT DISTINCT k FROM orders
 ), counts AS (
@@ -209,7 +218,7 @@ SELECT o.id, a.n
 FROM orders o JOIN answers a
   ON o.k IS NOT DISTINCT FROM a.k
 ORDER BY o.id;</code></pre>
-          <p>Both versions return <code>(A, 2), (B, 2), (C, 0), (D, 0)</code>.</p>
+          <p>Both versions return <code>(A, 3), (B, 3), (C, 0), (D, 0)</code>.</p>
         </details>
         <details class="code-details"><summary>Inspect the three joins in the physical plan</summary>
           <p>Run <code>EXPLAIN</code> on the <a href="#background">original query</a> with the option on. These are the three <code>HashJoinExec</code> lines from a four-partition run, in the order the plan prints them.</p>
@@ -217,6 +226,7 @@ ORDER BY o.id;</code></pre>
   HashJoinExec: mode=CollectLeft, join_type=Left, on=[(__datafusion_binding_2@0, __datafusion_binding_5@0)], NullsEqual: true
     HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(__datafusion_binding_2@0, k@0)], projection=[amount@2, __datafusion_binding_2@0]</code></pre>
           <p>Read up from the inner join. It applies the item predicate. The next join restores missing groups. The outermost one restores orders. Both left joins show <code>NullsEqual: true</code>. Generated names and join strategies can vary.</p>
+          <p>Use plain <code>EXPLAIN</code> for this comparison. At this revision, <code>EXPLAIN ANALYZE</code> on the same example produced a different plan that evaluated the dependent scalar. The row counts in the diagram come from collecting metrics directly on the plain <code>SELECT</code>.</p>
         </details>
       </section>
 
@@ -227,7 +237,7 @@ ORDER BY o.id;</code></pre>
         <p>With <code>i.k = o.k</code> on equal types, a matching item already carries the requested value. A positive <code>EXISTS</code> filter can sometimes use a semi join directly.</p>
         <p>Change the condition to <code>i.k = o.k OR i.amount = 10</code>. An item can now qualify for an order whose key it doesn’t carry. A cast that collapses distinct values or a join that pads the key with NULL can also invalidate the substitution.</p>
         <h3>Is it safe to compute extra groups?</h3>
-        <p>Replace <code>COUNT(DISTINCT i.amount)</code> with <code>COUNT(*)</code>. For an eligible scalar, DataFusion can group the items by key first, then left join orders to the counts. It can compute a group for key 99 even though no order asks for it.</p>
+        <p>Replace <code>COUNT(DISTINCT i.amount)</code> with <code>COUNT(*)</code>. Key 7 would then count all four matching items. For an eligible scalar, DataFusion can group the items by key first, then left join orders to the counts. It can compute a group for key 99 even though no order asks for it.</p>
         <p>That extra work is observable if evaluating the aggregate’s input can fail. The branch checks the equality, the scalar’s row bound, the absence of guards, and whether the arguments and filters can run safely for the extra rows. The aggregate must opt in through <code>supports_eager_grouping()</code>. The running query’s <code>DISTINCT</code> rules this shortcut out.</p>
         <h3>Will grouping everything pay off?</h3>
         <p>After those checks, an estimate influences cost. The branch keeps the domain if either row estimate is missing or if the inner estimate exceeds twice the outer estimate. This is a heuristic. Ten thousand orders can share one key.</p>
@@ -290,14 +300,15 @@ ORDER BY o.k;</code></pre>
           </div>
           <output aria-live="polite" class="case-result"></output>
         </div>
-        <p>The condition on <code>o.k</code> is the <strong>guard</strong>. With <code>o.k = 2</code>, the scalar runs only for the second row. Switch the guard to <code>o.k = 1</code> and it has two rows, 10 and 20. DataFusion raises <code>Scalar subquery returned more than one row</code>.</p>
+        <p>The <strong>guard</strong> is the condition after <code>WHEN</code>. It determines which order requests a scalar. If the guard is false, <code>CASE</code> has no <code>ELSE</code> here, so its value is NULL. If the selected scalar returns two rows, the entire query fails.</p>
         <figure class="chapter-figure">
-          <img src="001_neumann_subquery_correlation/demand.svg" width="540" height="278" loading="lazy" alt="With the original guard, key 1 skips the scalar and gets NULL. Key 2 selects the one row containing 7.">
+          <img src="001_neumann_subquery_correlation/demand.svg" width="540" height="320" loading="lazy" alt="With the original guard, key 1 skips the scalar and gets NULL. Key 2 selects the one row containing 7.">
           <figcaption>Only key 2 requests a scalar. The two candidates for key 1 cause no error.</figcaption>
           <details class="svg-toggle" data-svg="demand"><summary>Diagram source and downloads</summary><div class="svg-content"><a href="001_neumann_subquery_correlation/demand.svg" download>Download SVG</a><a href="001_neumann_subquery_correlation/demand@8x.png" download>Download 8× PNG</a><pre><code></code></pre></div></details>
         </figure>
         <h3>How much work can happen early?</h3>
-        <p>When the input is repeatable and safe to evaluate, a lookup can remember whether a key has one candidate or several. If there’s just one, it keeps the value. That small summary lets the engine delay a cardinality error until something actually requests the key.</p>
+        <p>Only one key requests a value in this example. With a single key and no existing lookup, <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/physical-plan/src/scalar_subquery/demand.rs#L224-L274">DataFusion evaluates that binding directly</a>.</p>
+        <p>With several distinct keys and a repeatable input that’s safe to evaluate, a lookup can remember whether a key has one candidate or several. If there’s just one, it keeps the value. That small summary lets the engine delay a cardinality error until something actually requests the key.</p>
         <p>A candidate expression that can fail needs stronger protection. Suppose the skipped row divides by zero. Delaying the row-count check won’t help if evaluating the candidate has already raised the division error.</p>
         <p><a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L125-L245">Guarded lowering</a> checks the captured columns and supported inputs. <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/physical-plan/src/scalar_subquery/demand.rs#L415-L558"><code>ScalarDemandExec</code></a> handles selected uses. An eligible <a href="https://github.com/corasaurus-hex/datafusion/blob/0d077eb96ef68201171621f2784996a5c4669c13/datafusion/physical-plan/src/scalar_subquery/lookup.rs#L35-L131"><code>ScalarLookupExec</code></a> can build a lookup and retains a fallback plan.</p>
         <h3>What if the general rewrite doesn’t apply?</h3>

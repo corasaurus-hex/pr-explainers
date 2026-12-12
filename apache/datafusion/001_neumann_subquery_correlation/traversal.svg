@@ -1,30 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="540" height="402" viewBox="0 0 540 402" role="img" aria-labelledby="traversal-title traversal-desc">
-  <title id="traversal-title">One traversal through the counting query</title>
-  <desc id="traversal-desc">The active key moves down through the aggregate and filter. Items can be read independently. Attach the domain there, filter and count by key, complete missing counts and return the answers.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="524" viewBox="0 0 540 524" role="img" aria-labelledby="traversal-title traversal-desc">
+  <title id="traversal-title">Rewriting the correlated count</title>
+  <desc id="traversal-desc">Read down the original plan on the left and back up the rewritten plan on the right. At the independent items input, introduce the three distinct order keys. Ordinary equality leaves four items. One group has matches. Two NULL-safe left joins recover first the three key counts, then all four orders.</desc>
   <style>
     text {font:20px Arial,sans-serif;fill:#14283d}
     .stage {font-weight:bold;fill:#176353;font-size:18px}
     .verb {font-weight:bold}
     .mono {font:19px Menlo,monospace}
-    path {fill:none;stroke:#176353;stroke-linecap:round;stroke-linejoin:round;stroke-width:3}
+    .arrow {fill:none;stroke:#176353;stroke-linecap:round;stroke-linejoin:round;stroke-width:3}
   </style>
-  <rect width="540" height="402" rx="12" fill="#e5eeea"/>
-  <text class="stage" x="22" y="34">DOWN · FIND USES</text>
-  <text class="stage" x="292" y="34">UP · RETURN ROWS</text>
+  <rect width="540" height="524" rx="12" fill="#e5eeea"/>
+  <text class="stage" x="20" y="34">DOWN · DEPENDENCIES</text>
+  <text class="stage" x="280" y="34">UP · REWRITTEN PLAN</text>
   <g fill="white">
-    <rect x="18" y="53" width="232" height="69" rx="8"/>
-    <rect x="18" y="153" width="232" height="69" rx="8"/>
-    <rect x="18" y="253" width="232" height="69" rx="8"/>
-    <rect x="290" y="253" width="232" height="69" rx="8"/>
-    <rect x="290" y="153" width="232" height="69" rx="8"/>
-    <rect x="290" y="53" width="232" height="69" rx="8" fill="#c7fa89"/>
+    <rect x="16" y="52" width="228" height="76" rx="8"/>
+    <rect x="16" y="158" width="228" height="76" rx="8"/>
+    <rect x="16" y="264" width="228" height="76" rx="8"/>
+    <rect x="16" y="370" width="228" height="76" rx="8"/>
+    <rect x="276" y="370" width="248" height="76" rx="8"/>
+    <rect x="276" y="264" width="248" height="76" rx="8"/>
+    <rect x="276" y="158" width="248" height="76" rx="8"/>
+    <rect x="276" y="52" width="248" height="76" rx="8" fill="#c7fa89"/>
   </g>
-  <path d="M134 122v26m-6-6 6 6 6-6 M134 222v26m-6-6 6 6 6-6 M134 322v36h272v-31m-6 6 6-6 6 6 M406 253v-26m-6 6 6-6 6 6 M406 153v-26m-6 6 6-6 6 6"/>
-  <text class="verb" x="34" y="81">Count</text><text x="34" y="107">Input needs k</text>
-  <text class="verb" x="34" y="181">Filter</text><text class="mono" x="34" y="207">i.k = o.k</text>
-  <text class="verb" x="34" y="281">Read items</text><text x="34" y="307">Independent of k</text>
-  <text x="270" y="386" text-anchor="middle" class="verb">Attach the binding domain</text>
-  <text class="verb" x="306" y="281">Filter by key</text><text x="306" y="307">2 matching items</text>
-  <text class="verb" x="306" y="181">Count by key</text><text x="306" y="207">1 populated group</text>
-  <text class="verb" x="306" y="81">Fill missing counts</text><text x="306" y="107">3 binding results</text>
+  <path class="arrow" d="M130 128v25m-6-6 6 6 6-6 M130 234v25m-6-6 6 6 6-6 M130 340v25m-6-6 6 6 6-6 M130 446v24h270v-19m-6 6 6-6 6 6 M400 370v-25m-6 6 6-6 6 6 M400 264v-25m-6 6 6-6 6 6 M400 158v-25m-6 6 6-6 6 6"/>
+  <text class="verb" x="30" y="82">4 orders</text><text x="30" y="110">3 distinct keys</text>
+  <text class="verb" x="30" y="188">Scalar count</text><text x="30" y="216">Distinct amounts</text>
+  <text class="verb" x="30" y="294">Filter</text><text class="mono" x="30" y="322">i.k = o.k</text>
+  <text class="verb" x="30" y="400">6 items</text><text x="30" y="428">No outer reference</text>
+  <text x="270" y="504" text-anchor="middle" class="verb">Attach the three order keys here</text>
+  <text class="verb" x="290" y="400">Join on i.k = d.k</text><text x="290" y="428">4 items for key 7</text>
+  <text class="verb" x="290" y="294">Count by key</text><text x="290" y="322">1 group with count 3</text>
+  <text class="verb" x="290" y="188">Left join from keys</text><text x="290" y="216">Fill 2 gaps → 3 counts</text>
+  <text class="verb" x="290" y="82">Left join from orders</text><text x="290" y="110">4 results, A through D</text>
 </svg>

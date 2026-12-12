@@ -317,3 +317,10 @@ article > section > p { max-width: 73ch; }
 .source-bar span { margin-right: auto; }
 .source-bar button[aria-pressed=true] { color: #fff; text-decoration: underline; text-underline-offset: .28rem; }
 .wrap-code code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.walk-guard { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; color: var(--dark-copy); margin-bottom: .7rem; font-size: .9rem; }
+.walk-guard select { background: var(--dark-pane); color: white; padding: .5rem; font: .9rem var(--mono); min-height: 44px; border: 1px solid #718ca0; border-radius: 5px; }
+.query-error { padding: .8rem; border-radius: 6px; background: #ffecd9; color: #7d3713; font: .95rem/1.5 var(--mono); }
+@media (max-width: 400px), (min-width: 801px) and (max-width: 1000px) {
+  .stage-pills { gap: .28rem; }
+  .stage-pills button { width: 2.5rem; height: 2.5rem; }
+}
