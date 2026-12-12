@@ -18,21 +18,28 @@ checkout = Path(sys.argv[1])
 module = 'top_down_decorrelation'
 
 
-def excerpt(path, start, end):
+def excerpt(path, start, end, crate='optimizer'):
     source = subprocess.check_output(
-        ['git', 'show', f'{revision}:datafusion/optimizer/src/{path}.rs'],
+        ['git', 'show', f'{revision}:datafusion/{crate}/src/{path}.rs'],
         cwd=checkout, text=True,
     )
     return dedent('\n'.join(source.splitlines()[start-1:end]))
 
 
 snippets = {
+    'prepare': excerpt(module, 86, 104),
+    'scalar': excerpt(f'{module}/consumer', 119, 138),
+    'marks': excerpt(f'{module}/frontier/consumers', 391, 427),
+    'presence': excerpt(f'{module}/frontier/aggregate', 308, 324),
+    'rank': excerpt(f'{module}/frontier/ordered', 487, 497),
+    'active': excerpt(f'{module}/frontier/sharing', 506, 534),
+    'lookup': excerpt('scalar_subquery/lookup', 141, 158, 'physical-plan'),
     'output': excerpt(module, 161, 164),
     'dependency': excerpt(module, 216, 225),
     'analyzer': excerpt('analyzer/mod', 165, 185),
     'consumer': excerpt(f'{module}/consumer', 20, 25),
     'frontier': excerpt(f'{module}/frontier', 1025, 1038),
-    'empty': excerpt(f'{module}/frontier/aggregate', 335, 340),
+    'empty': excerpt(f'{module}/frontier/aggregate', 335, 371),
 }
 sources = {}
 for path in sorted(root.glob('*.svg')):

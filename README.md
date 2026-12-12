@@ -8,6 +8,22 @@ Each explainer lives at `<upstream-org>/<upstream-repo>/<number>_<name>.html`. I
 
 For a local preview, run `python3 -m http.server 8000` from the repository root and open the appropriate HTML path. The site uses static HTML, CSS, SVG, and JavaScript, with PNG exports for the diagrams.
 
+## How the DataFusion guide is organized
+
+The [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html) serves two different jobs. A reader learning decorrelation needs a sequence. A maintainer assessing one change needs a way to look it up. [Diátaxis](https://diataxis.fr/) separates explanation, tutorials and reference along those lines.
+
+**Give the reader a model before asking them to trace it.** The opening explains the problem, then how to read a query plan. Terms appear beside the operations that need them. The [background index](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#concepts) lets someone arriving halfway through recover a definition.
+
+The first example stays with one order until its answer makes sense. Then the guide shows all orders together. That sequence applies the ideas of pre-training and learner-controlled pacing from [the Cambridge Handbook of Multimedia Learning](https://www.cambridge.org/core/books/abs/cambridge-handbook-of-multimedia-learning/principles-for-managing-essential-processing-in-multimedia-learning/A9E77D0172F905AC957689D1771E2888).
+
+**Let readers change the computation.** Change the comparison for NULL, skip a join or select a different conditional branch. The same inputs now produce a visibly different answer. The reader can back up and isolate the cause. A [meta-study of algorithm visualization](https://faculty.cc.gatech.edu/~stasko/papers/jvlc02.pdf) found that what learners did with a visualization mattered more than what it displayed.
+
+**Connect an execution to its implementation.** The [count walkthrough](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#traversal) distinguishes the meaning of the SQL, a logical transformation and a measured physical plan. Each step names the code responsible. This follows [arc42’s guidance on runtime scenarios](https://docs.arc42.org/section-6/). The [Rust compiler guide](https://rustc-dev-guide.rust-lang.org/overview.html) offers a useful example of explaining a large pipeline before its internals.
+
+**Make each review question independently reachable.** The [change inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#inventory) assigns each changed file to one operation and links related checks. The [verification index](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#verification) and [issue archive](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#archive) give readers other ways in. Chapter links, short sections, search and visible location follow [W3C guidance on cognitive accessibility](https://www.w3.org/TR/coga-usable/).
+
+These are design choices informed by the research. Browser checks verify layout and controls. Assessing how well readers understand this particular guide would require feedback from readers.
+
 ## DataFusion sources
 
 The walkthrough models the SQL examples in the browser. Its Rust excerpts come from [Apache DataFusion at the reviewed revision](https://github.com/corasaurus-hex/datafusion/tree/0d077eb96ef68201171621f2784996a5c4669c13). The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany those excerpts.
@@ -17,3 +33,7 @@ Edit the SVG files directly. To regenerate the 8× PNG downloads and the embedde
 ```sh
 uv run apache/datafusion/001_neumann_subquery_correlation/build.py ../datafusion
 ```
+
+The [worked cases](apache/datafusion/001_neumann_subquery_correlation/examples.json) record the session settings, tested layouts, SQL and expected outcomes. Run statements independently. Each case specifies result rows, an expected planning error or an expected execution error. Non-NULL cells are represented as strings.
+
+The inventories describe the pinned revision. When updating them, compare the change inventory with the complete base-to-snapshot diff, check the source line links and distinguish newly executed checks from historical results. The diagram builder refreshes only the illustrations and excerpts.

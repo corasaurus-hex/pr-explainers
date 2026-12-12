@@ -1,0 +1,615 @@
+{
+  "revision": "0d077eb96ef68201171621f2784996a5c4669c13",
+  "session": {
+    "datafusion.optimizer.enable_top_down_decorrelation": true,
+    "datafusion.sql_parser.dialect": "PostgreSQL"
+  },
+  "layouts": [
+    {
+      "partitions": 4,
+      "batch_size": 8192
+    },
+    {
+      "partitions": 1,
+      "batch_size": 1
+    },
+    {
+      "partitions": 4,
+      "batch_size": 2
+    },
+    {
+      "partitions": 8,
+      "batch_size": 128
+    }
+  ],
+  "cases": [
+    {
+      "name": "Count distinct amounts",
+      "sql": "WITH orders(id, k) AS (\n  VALUES ('A', 7), ('B', 7), ('C', 9), ('D', NULL)\n), items(k, amount) AS (\n  VALUES (7, 10), (7, 20), (7, 20), (7, 30),\n         (NULL, 99), (99, 8)\n)\nSELECT o.id, (\n  SELECT COUNT(DISTINCT i.amount)\n  FROM items AS i\n  WHERE i.k = o.k\n) AS n\nFROM orders AS o\nORDER BY o.id;",
+      "rows": [
+        [
+          "A",
+          "3"
+        ],
+        [
+          "B",
+          "3"
+        ],
+        [
+          "C",
+          "0"
+        ],
+        [
+          "D",
+          "0"
+        ]
+      ]
+    },
+    {
+      "name": "Selected scalar returns one row",
+      "sql": "WITH items(k, v) AS (VALUES (1, 10), (1, 20), (2, 7))\nSELECT o.k,\n       CASE WHEN o.k = 2\n            THEN (SELECT i.v FROM items AS i WHERE i.k = o.k)\n       END AS v\nFROM (VALUES (1), (2)) AS o(k)\nORDER BY o.k;",
+      "rows": [
+        [
+          "1",
+          null
+        ],
+        [
+          "2",
+          "7"
+        ]
+      ]
+    },
+    {
+      "name": "Membership and NULL",
+      "sql": "WITH probes(k, v) AS (\n  VALUES (1, 1), (2, 2), (3, NULL)\n), choices(k, v) AS (\n  VALUES (1, 1), (1, NULL), (2, 1), (2, NULL)\n)\nSELECT p.k,\n       p.v IN (SELECT c.v FROM choices c WHERE c.k = p.k) AS hit,\n       p.v NOT IN (SELECT c.v FROM choices c WHERE c.k = p.k) AS miss\nFROM probes p ORDER BY p.k;",
+      "rows": [
+        [
+          "1",
+          "true",
+          "false"
+        ],
+        [
+          "2",
+          null,
+          null
+        ],
+        [
+          "3",
+          "false",
+          "true"
+        ]
+      ]
+    },
+    {
+      "name": "First amount per key",
+      "sql": "WITH items(k, amount) AS (\n  VALUES (1, 10), (1, 20), (2, 7), (2, 12)\n)\nSELECT o.k, (\n  SELECT i.amount FROM items i\n  WHERE i.k = o.k\n  ORDER BY i.amount DESC\n  LIMIT 1\n) AS best\nFROM (VALUES (1), (2)) AS o(k)\nORDER BY o.k;",
+      "rows": [
+        [
+          "1",
+          "20"
+        ],
+        [
+          "2",
+          "12"
+        ]
+      ]
+    },
+    {
+      "name": "Explicit domain SQL",
+      "sql": "WITH orders(id, k) AS (\n  VALUES ('A', 7), ('B', 7), ('C', 9), ('D', NULL)\n), items(k, amount) AS (\n  VALUES (7, 10), (7, 20), (7, 20), (7, 30),\n         (NULL, 99), (99, 8)\n), bindings AS (\n  SELECT DISTINCT k FROM orders\n), counts AS (\n  SELECT d.k, COUNT(DISTINCT i.amount) AS n\n  FROM bindings d JOIN items i ON i.k = d.k\n  GROUP BY d.k\n), answers AS (\n  SELECT d.k, COALESCE(c.n, 0) AS n\n  FROM bindings d LEFT JOIN counts c\n    ON c.k IS NOT DISTINCT FROM d.k\n)\nSELECT o.id, a.n\nFROM orders o JOIN answers a\n  ON o.k IS NOT DISTINCT FROM a.k\nORDER BY o.id;",
+      "rows": [
+        [
+          "A",
+          "3"
+        ],
+        [
+          "B",
+          "3"
+        ],
+        [
+          "C",
+          "0"
+        ],
+        [
+          "D",
+          "0"
+        ]
+      ]
+    },
+    {
+      "name": "Selected scalar returns two rows",
+      "sql": "WITH items(k, v) AS (VALUES (1, 10), (1, 20), (2, 7))\nSELECT o.k,\n       CASE WHEN o.k = 1\n            THEN (SELECT i.v FROM items AS i WHERE i.k = o.k)\n       END AS v\nFROM (VALUES (1), (2)) AS o(k)\nORDER BY o.k;",
+      "execution_error_contains": "Scalar subquery returned more than one row"
+    },
+    {
+      "name": "ROLLUP under EXISTS",
+      "sql": "WITH orders(k) AS (VALUES (1), (2)),\n     items(k) AS (VALUES (1))\nSELECT o.k, EXISTS (\n  SELECT COUNT(*) FROM items i\n  WHERE i.k = o.k\n  GROUP BY ROLLUP(i.k)\n) AS has_group\nFROM orders o ORDER BY o.k;",
+      "rows": [
+        [
+          "1",
+          "true"
+        ],
+        [
+          "2",
+          "true"
+        ]
+      ]
+    },
+    {
+      "name": "Nested owner and item key",
+      "sql": "WITH orders(k) AS (VALUES (1), (2)),\n     items(k) AS (VALUES (10), (20)),\n     allowed(order_k, item_k) AS (VALUES (1, 10))\nSELECT o.k FROM orders o\nWHERE EXISTS (\n  SELECT 1 FROM items i\n  WHERE EXISTS (\n    SELECT 1 FROM allowed a\n    WHERE a.order_k = o.k\n      AND a.item_k = i.k\n  )\n)\nORDER BY o.k;",
+      "rows": [
+        [
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "Orders with matching items",
+      "sql": "WITH orders(id, k) AS (\n  VALUES ('A', 7), ('B', 7), ('C', 9), ('D', NULL)\n), items(k, amount) AS (\n  VALUES (7, 10), (7, 20), (7, 20), (7, 30),\n         (NULL, 99), (99, 8)\n)\nSELECT o.id FROM orders o\nWHERE EXISTS (\n  SELECT 1 FROM items i WHERE i.k = o.k\n)\nORDER BY o.id;",
+      "rows": [
+        [
+          "A"
+        ],
+        [
+          "B"
+        ]
+      ]
+    },
+    {
+      "name": "Count after padding",
+      "sql": "WITH orders(id, k) AS (\n  VALUES ('A', 7), ('B', 7), ('C', 9), ('D', NULL)\n), items(k, amount) AS (\n  VALUES (7, 10), (7, 20), (7, 20), (7, 30),\n         (NULL, 99), (99, 8)\n)\nSELECT o.id, COUNT(*) AS joined_rows,\n       COUNT(i.amount) AS amounts,\n       COUNT(DISTINCT i.amount) AS different_amounts\nFROM orders o LEFT JOIN items i ON i.k = o.k\nGROUP BY o.id ORDER BY o.id;",
+      "rows": [
+        [
+          "A",
+          "4",
+          "4",
+          "3"
+        ],
+        [
+          "B",
+          "4",
+          "4",
+          "3"
+        ],
+        [
+          "C",
+          "1",
+          "0",
+          "0"
+        ],
+        [
+          "D",
+          "1",
+          "0",
+          "0"
+        ]
+      ]
+    },
+    {
+      "name": "Empty count and sum",
+      "sql": "WITH items(k, v) AS (VALUES (7, 10), (7, 20))\nSELECT o.k, s.n, s.total\nFROM (VALUES (7), (9)) o(k)\nCROSS JOIN LATERAL (\n  SELECT COUNT(*) AS n, SUM(v) AS total\n  FROM items i WHERE i.k = o.k\n) s\nORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "2",
+          "30"
+        ],
+        [
+          "9",
+          "0",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "Grouping identifiers",
+      "sql": "SELECT o.k, s.item_key, s.is_total, s.n\nFROM (VALUES (7), (9)) o(k)\nCROSS JOIN LATERAL (\n  SELECT i.k AS item_key, GROUPING(i.k) AS is_total,\n         COUNT(*) AS n\n  FROM (VALUES (7), (7)) i(k)\n  WHERE i.k = o.k\n  GROUP BY ROLLUP(i.k)\n) s\nORDER BY o.k, s.is_total;",
+      "rows": [
+        [
+          "7",
+          "7",
+          "0",
+          "2"
+        ],
+        [
+          "7",
+          null,
+          "1",
+          "2"
+        ],
+        [
+          "9",
+          null,
+          "1",
+          "0"
+        ]
+      ]
+    },
+    {
+      "name": "EXCEPT ALL",
+      "sql": "WITH a(k, v) AS (\n  VALUES (7, 5), (7, 5), (7, 5), (9, 5)\n), b(k, v) AS (\n  VALUES (7, 5), (7, 5)\n)\nSELECT o.k, s.v FROM (VALUES (7), (9)) o(k)\nCROSS JOIN LATERAL (\n  SELECT v FROM a WHERE a.k = o.k\n  EXCEPT ALL\n  SELECT v FROM b WHERE b.k = o.k\n) s ORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "5"
+        ],
+        [
+          "9",
+          "5"
+        ]
+      ]
+    },
+    {
+      "name": "Window positions",
+      "sql": "SELECT o.k, s.v, s.pos\nFROM (VALUES (7), (9)) o(k)\nCROSS JOIN LATERAL (\n  SELECT i.v, ROW_NUMBER() OVER (\n    ORDER BY i.v DESC\n  ) AS pos\n  FROM (VALUES (7, 10), (7, 20), (9, 12), (9, 7)) i(k, v)\n  WHERE i.k = o.k\n) s ORDER BY o.k, s.pos;",
+      "rows": [
+        [
+          "7",
+          "20",
+          "1"
+        ],
+        [
+          "7",
+          "10",
+          "2"
+        ],
+        [
+          "9",
+          "12",
+          "1"
+        ],
+        [
+          "9",
+          "7",
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "Element positions before filtering",
+      "sql": "SELECT o.id, u.v, u.n\nFROM (VALUES (1, ARRAY[5, 7]),\n             (2, ARRAY[4, 8])) o(id, items)\nLEFT JOIN UNNEST(items) WITH ORDINALITY u(v, n)\n  ON u.v = 7\nORDER BY o.id;",
+      "rows": [
+        [
+          "1",
+          "7",
+          "2"
+        ],
+        [
+          "2",
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "name": "Two readers",
+      "sql": "SELECT o.id, c.lx, c.ry\nFROM (VALUES (1, 10), (2, 20), (3, 20), (4, NULL)) o(id, k)\nLEFT JOIN LATERAL (\n  WITH shared(x, y) AS MATERIALIZED (\n    SELECT o.k, o.k + 1 WHERE o.k IS NOT NULL\n  )\n  SELECT l.x AS lx, r.y AS ry\n  FROM shared l CROSS JOIN shared r\n) c ON true\nORDER BY o.id;",
+      "rows": [
+        [
+          "1",
+          "10",
+          "11"
+        ],
+        [
+          "2",
+          "20",
+          "21"
+        ],
+        [
+          "3",
+          "20",
+          "21"
+        ],
+        [
+          "4",
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "name": "Recursive input",
+      "sql": "SELECT o.id, s.n\nFROM (VALUES (1, 1), (2, 3), (3, -1)) o(id, depth)\nCROSS JOIN LATERAL (\n  WITH RECURSIVE walk(n) AS (\n    SELECT 0 WHERE o.depth >= 0\n    UNION ALL\n    SELECT COALESCE(MAX(n) + 1, 0)\n    FROM walk\n    HAVING MAX(n) IS NULL OR MAX(n) < o.depth\n  )\n  SELECT n FROM walk\n) s ORDER BY o.id, s.n;",
+      "rows": [
+        [
+          "1",
+          "0"
+        ],
+        [
+          "1",
+          "1"
+        ],
+        [
+          "2",
+          "0"
+        ],
+        [
+          "2",
+          "1"
+        ],
+        [
+          "2",
+          "2"
+        ],
+        [
+          "2",
+          "3"
+        ]
+      ]
+    },
+    {
+      "name": "Left lateral condition",
+      "sql": "WITH items(k, amount) AS (\n  VALUES (7, 10), (7, 20), (7, 20), (7, 30)\n)\nSELECT o.k, s.amount\nFROM (VALUES (7), (9)) o(k)\nLEFT JOIN LATERAL (\n  SELECT i.amount FROM items i\n  WHERE i.k = o.k\n) s ON s.amount = 20\nORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "20"
+        ],
+        [
+          "7",
+          "20"
+        ],
+        [
+          "9",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "Text codes to integers",
+      "sql": "SELECT o.k, (\n  SELECT COUNT(*)\n  FROM (VALUES ('7'), ('07'), ('9')) i(code)\n  WHERE CAST(i.code AS BIGINT) = o.k\n) AS n\nFROM (VALUES (7), (9)) o(k)\nORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "2"
+        ],
+        [
+          "9",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "NULL-safe comparison",
+      "sql": "WITH orders(id, k) AS (\n  VALUES ('A', 7), ('B', 7), ('C', 9), ('D', NULL)\n), items(k, amount) AS (\n  VALUES (7, 10), (7, 20), (7, 20), (7, 30),\n         (NULL, 99), (99, 8)\n)\nSELECT o.id, (\n  SELECT COUNT(DISTINCT i.amount)\n  FROM items i\n  WHERE i.k IS NOT DISTINCT FROM o.k\n) AS n\nFROM orders o ORDER BY o.id;",
+      "rows": [
+        [
+          "A",
+          "3"
+        ],
+        [
+          "B",
+          "3"
+        ],
+        [
+          "C",
+          "0"
+        ],
+        [
+          "D",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "Quantified comparisons",
+      "sql": "WITH i(k, v) AS (VALUES (7, 3), (7, NULL), (8, 8), (8, NULL))\nSELECT o.k,\n  5 > ANY (SELECT v FROM i WHERE i.k = o.k) AS some_lower,\n  5 > ALL (SELECT v FROM i WHERE i.k = o.k) AS all_lower\nFROM (VALUES (7), (8), (9)) o(k)\nORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "true",
+          null
+        ],
+        [
+          "8",
+          null,
+          "false"
+        ],
+        [
+          "9",
+          "false",
+          "true"
+        ]
+      ]
+    },
+    {
+      "name": "HAVING after completion",
+      "sql": "SELECT o.k, s.n\nFROM (VALUES (7), (8), (9)) o(k)\nCROSS JOIN LATERAL (\n  SELECT COUNT(*) AS n\n  FROM (VALUES (7), (7), (8)) i(k)\n  WHERE i.k = o.k\n  HAVING COUNT(*) > 1\n) s ORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "Full join on candidate pairs",
+      "sql": "SELECT l.v AS lv, r.v AS rv\nFROM (VALUES (2), (2), (4)) l(v)\nFULL JOIN (VALUES (3), (3), (5)) r(v)\n  ON EXISTS (\n    SELECT 1 FROM (VALUES (2, 3)) p(lv, rv)\n    WHERE p.lv = l.v AND p.rv = r.v\n  )\nORDER BY lv NULLS LAST, rv NULLS LAST;",
+      "rows": [
+        [
+          "2",
+          "3"
+        ],
+        [
+          "2",
+          "3"
+        ],
+        [
+          "2",
+          "3"
+        ],
+        [
+          "2",
+          "3"
+        ],
+        [
+          "4",
+          null
+        ],
+        [
+          null,
+          "5"
+        ]
+      ]
+    },
+    {
+      "name": "Second amount",
+      "sql": "SELECT o.k, (\n  SELECT i.v FROM (VALUES (7, 10), (7, 20), (9, 12)) i(k, v)\n  WHERE i.k = o.k\n  ORDER BY i.v DESC LIMIT 1 OFFSET 1\n) AS second_best\nFROM (VALUES (7), (9)) o(k)\nORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "10"
+        ],
+        [
+          "9",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "No static scalar bound",
+      "sql": "SELECT o.k, (\n  SELECT i.v FROM (VALUES (7, 10), (8, NULL)) i(k, v)\n  WHERE i.k = o.k\n) AS value_found,\nEXISTS (\n  SELECT 1 FROM (VALUES (7, 10), (8, NULL)) i(k, v)\n  WHERE i.k = o.k\n) AS row_found\nFROM (VALUES (7), (8), (9)) o(k)\nORDER BY o.k;",
+      "planning_error_contains": "Correlated scalar subquery must be aggregated to return at most one row"
+    },
+    {
+      "name": "Distinct range calls",
+      "sql": "SELECT * FROM range(1, 2)\nUNION ALL\nSELECT * FROM range(2, 3)\nORDER BY 1;",
+      "rows": [
+        [
+          "1"
+        ],
+        [
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "NULL versus absence",
+      "sql": "SELECT o.k, (\n  SELECT i.v FROM (VALUES (7, 10), (8, NULL)) i(k, v)\n  WHERE i.k = o.k LIMIT 1\n) AS value_found,\nEXISTS (\n  SELECT 1 FROM (VALUES (7, 10), (8, NULL)) i(k, v)\n  WHERE i.k = o.k\n) AS row_found\nFROM (VALUES (7), (8), (9)) o(k)\nORDER BY o.k;",
+      "rows": [
+        [
+          "7",
+          "10",
+          "true"
+        ],
+        [
+          "8",
+          null,
+          "true"
+        ],
+        [
+          "9",
+          null,
+          "false"
+        ]
+      ]
+    },
+    {
+      "name": "ASOF per binding",
+      "sql": "SELECT o.id, m.ts, m.v\nFROM (VALUES (1, 2), (2, 4), (3, 0)) AS o(id, upper_v)\nCROSS JOIN LATERAL (\n  SELECT r.ts, r.v\n  FROM (VALUES (10)) AS l(ts)\n  ASOF JOIN (\n    SELECT i.ts, i.v\n    FROM (VALUES (7, 1), (9, 3)) AS i(ts, v)\n    WHERE i.v < o.upper_v\n  ) AS r\n  MATCH_CONDITION (l.ts >= r.ts)\n) AS m\nORDER BY o.id;",
+      "rows": [
+        [
+          "1",
+          "7",
+          "1"
+        ],
+        [
+          "2",
+          "9",
+          "3"
+        ],
+        [
+          "3",
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "name": "Transitive equality",
+      "sql": "SELECT o.k\nFROM (VALUES ('red'), ('blue'), ('red'), (NULL)) AS o(k)\nWHERE EXISTS (\n    SELECT 1\n    FROM (VALUES ('red', 'red'), ('blue', 'green'), ('blue', NULL)) AS i(a, b)\n    WHERE i.a = i.b AND i.b = o.k\n);",
+      "rows": [
+        [
+          "red"
+        ],
+        [
+          "red"
+        ]
+      ]
+    },
+    {
+      "name": "Outer aggregate",
+      "sql": "SELECT (SELECT COUNT(o.k))\nFROM (VALUES (1), (NULL), (2)) o(k);",
+      "rows": [
+        [
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "Inner aggregate",
+      "sql": "SELECT o.k, (SELECT COUNT(i.x)\n             FROM (VALUES (1)) i(x)\n             WHERE o.k IS NOT NULL) AS n\nFROM (VALUES (1), (NULL), (2)) o(k)\nORDER BY o.k NULLS LAST;",
+      "rows": [
+        [
+          "1",
+          "1"
+        ],
+        [
+          "2",
+          "1"
+        ],
+        [
+          null,
+          "0"
+        ]
+      ]
+    },
+    {
+      "name": "Series per input",
+      "sql": "SELECT o.id, g.value, g.ordinal\nFROM (VALUES (1, 0, 6, 3), (2, 6, 0, -3),\n             (3, 1, 0, 1), (4, NULL, 5, 1)) o(id, lo, hi, step)\nLEFT JOIN LATERAL generate_series(o.lo, o.hi, o.step)\nWITH ORDINALITY g(value, ordinal) ON TRUE\nORDER BY o.id, g.ordinal;",
+      "rows": [
+        [
+          "1",
+          "0",
+          "1"
+        ],
+        [
+          "1",
+          "3",
+          "2"
+        ],
+        [
+          "1",
+          "6",
+          "3"
+        ],
+        [
+          "2",
+          "6",
+          "1"
+        ],
+        [
+          "2",
+          "3",
+          "2"
+        ],
+        [
+          "2",
+          "0",
+          "3"
+        ],
+        [
+          "3",
+          null,
+          null
+        ],
+        [
+          "4",
+          null,
+          null
+        ]
+      ]
+    }
+  ]
+}
