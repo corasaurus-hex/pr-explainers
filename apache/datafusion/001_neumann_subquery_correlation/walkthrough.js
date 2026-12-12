@@ -201,9 +201,9 @@ function player(root, length, draw) {
   field(root, "reset").addEventListener("click", () => go(0));
   play.addEventListener("click", () => {
     if (timer !== undefined) return stop();
-    if (index === length - 1) render(0);
     play.textContent = "Pause";
     timer = setInterval(() => render(index + 1), 5500);
+    render(index === length - 1 ? 0 : index + 1);
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
   root.hidden = false;
@@ -227,59 +227,61 @@ function countOne(root) {
     return row;
   });
   const empty = document.createElement("p");
-  empty.textContent = "No matching items";
   basket.append(empty);
   let id = "A";
+  const animations = [];
   function draw(at, previous) {
+    for (const animation of animations) animation.cancel();
+    animations.length = 0;
     const key = outer.find(([order]) => order === id)[1];
     const comparisons = items.map(([k]) => safe.checked ? k === key : sqlEqual(k, key));
     const matches = items.map((_, i) => i).filter(i => comparisons[i] === true);
     const unique = [...new Set(matches.map(i => items[i][1]).filter(v => v !== null))];
-    const advancing = at === previous + 1 && !reduced.matches;
+    const advancing = at === previous + 1 && !reduced.matches && typeof basket.animate === "function";
     for (const button of options) button.setAttribute("aria-pressed", String(button.dataset.id === id));
     field(root, "order").textContent = "Order " + id + " · key " + (key ?? "NULL");
     field(root, "comparison").textContent = safe.checked ? "NULL-safe equality" : "Ordinary equality (=)";
-    field(root, "col").textContent = ["Compare?", "Equal?", "Keep", "Distinct", "Counted"][at];
-    empty.hidden = at < 2 || matches.length > 0;
+    field(root, "col").textContent = ["Equal?", "Keep", "Distinct", "Counted"][at];
+    empty.textContent = "No matching items for order " + id;
+    empty.hidden = at === 0 || matches.length > 0;
     rows.forEach((row, i) => {
-      for (const animation of row.getAnimations({subtree:true})) animation.cancel();
       const result = comparisons[i];
       const match = matches.indexOf(i);
       const group = unique.indexOf(items[i][1]);
       const first = matches.find(j => items[j][1] === items[i][1]);
       const duplicate = first !== i;
-      const removed = (at >= 2 && match < 0) || (at >= 3 && duplicate);
-      const position = at < 2 ? i : at === 2 ? match : group;
-      const translate = n => "translateY(" + n * 100 + "%)";
-      row.style.transform = translate(position);
-      row.style.opacity = removed ? "0" : "1";
+      const removed = (at >= 1 && match < 0) || (at >= 2 && duplicate);
+      const position = at === 0 || match < 0 ? i : at === 1 ? match : group;
+      row.style.gridRow = position + 1;
       row.setAttribute("aria-hidden", String(removed));
-      row.dataset.status = at === 0 ? "" : result === true ? "yes" : result === null ? "unknown" : "no";
-      row.lastChild.textContent = at === 0 ? "—" : result === null ? "UNKNOWN" : !result ? "FALSE" :
-        at === 1 ? "TRUE" : at === 2 ? "Match" : at === 3 ? "Unique" : "+1";
+      row.dataset.status = result === true ? "yes" : result === null ? "unknown" : "no";
+      row.lastChild.textContent = result === null ? "UNKNOWN" : !result ? "FALSE" :
+        at === 0 ? "TRUE" : at === 1 ? "Match" : duplicate ? "Repeat" : at === 2 ? "Unique" : "+1";
       if (!advancing) return;
-      const timing = {duration:540, easing:"ease-in-out", fill:"backwards"};
-      if (at === 1) {
-        row.lastChild.animate([{opacity:0},{opacity:1}], {...timing, delay:i*140});
-      } else if (at === 2) {
-        row.animate([{transform:translate(i),opacity:1}, result
-          ? {transform:translate(match),opacity:1} : {transform:translate(i)+" translateX(45%)",opacity:0}], timing);
-      } else if (at === 3 && match >= 0) {
-        row.animate([{transform:translate(match),opacity:1},
-          {transform:translate(group),opacity:duplicate ? 0 : 1}], {...timing, delay:duplicate ? 0 : 210});
-      } else if (at === 4 && !removed) {
-        row.lastChild.animate([{opacity:.1,transform:"scale(.6)"},{opacity:1,transform:"none"}],
-          {...timing,delay:group*300});
+      // Lay out the answer first. Motion only illustrates the change from the previous row positions.
+      const timing = {duration:360, easing:"ease-in-out", fill:"backwards"};
+      if (at === 1 && !result) {
+        animations.push(row.animate({visibility:["visible","visible"], opacity:[1,0],
+          transform:["none","translateX(45%)"]}, timing));
+      } else if (at === 1 || (at === 2 && match >= 0)) {
+        const distance = (at === 1 ? i : match) - position;
+        if (distance) animations.push(row.animate({visibility:["visible","visible"],
+          transform:["translateY(" + distance * 100 + "%)","none"], opacity:[1,removed ? 0 : 1]},
+          {...timing, delay:removed ? 0 : 360}));
+      } else if (at === 3 && !removed) {
+        animations.push(row.lastChild.animate([{opacity:.1,transform:"scale(.6)"},{opacity:1,transform:"none"}],
+          {...timing,delay:group*300}));
       }
     });
     const matched = matches.length;
     const count = unique.length;
     const rule = safe.checked ? "Two NULLs now match." : "Even NULL compared with NULL is UNKNOWN.";
+    const comparison = key === null ? rule : key === 7
+      ? "A and B share key 7. Both match the same four items."
+      : "No item has key 9.";
     const steps = [
-      ["Read the order", "This order supplies the key. The six rows above are items. Only their amounts can contribute to the count."],
-      ["Compare the keys", key === null ? rule + " Only TRUE passes the filter." :
-        "Compare every item key with " + key + ". Only TRUE passes the filter."],
-      ["Keep matching items", matched === 0 ? "The order is still here. None of the six items passed, so the count will have an empty input." :
+      ["Compare the keys", comparison + " Only TRUE passes the filter."],
+      ["Keep matching items", matched === 0 ? comparison + " The order stays, with no items to count." :
         matched === 1 ? "Only the item with a NULL key matched. Its amount is 99." :
         "Four items passed. Both rows with amount 20 are still here."],
       ["Keep different amounts", matched !== count ? "The two 20s merge into one. The remaining amounts are " + unique.join(", ") + "." :
@@ -287,17 +289,17 @@ function countOne(root) {
       ["Return one count", "Order " + id + " receives " + count + ". " +
         (count ? "Each remaining amount contributes one." : "COUNT returns zero when there are no values to count.")],
     ];
-    field(root, "caption").textContent = (at + 1) + " / 5 · " + steps[at][0];
+    field(root, "caption").textContent = (at + 1) + " / " + steps.length + " · " + steps[at][0];
     field(root, "reason").textContent = steps[at][1];
-    tally.textContent = ["6 items to check", matched + " true comparisons", matched + " matching " + (matched === 1 ? "item" : "items"),
+    tally.textContent = [matched + (matched === 1 ? " match" : " matches") + " out of " + items.length + " items",
+      matched + " matching " + (matched === 1 ? "item" : "items"),
       count + " distinct " + (count === 1 ? "amount" : "amounts"), "Order " + id + "  →  count " + count][at];
-    for (const animation of tally.getAnimations()) animation.cancel();
-    if (advancing && at === 4) tally.animate([{opacity:.25},{opacity:1}], {duration:350,delay:count*300,fill:"backwards"});
+    if (advancing && at === 3) animations.push(tally.animate([{opacity:.25},{opacity:1}], {duration:350,delay:count*300,fill:"backwards"}));
   }
-  const controls = player(root, 5, draw);
+  const controls = player(root, 4, draw);
   for (const button of options) button.addEventListener("click", () => {
     id = button.dataset.id;
-    controls.go(0);
+    controls.refresh();
   });
   safe.addEventListener("change", controls.refresh);
   controls.go(0);
