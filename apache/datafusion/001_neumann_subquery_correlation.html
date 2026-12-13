@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#f7f8f4">
   <title>Top-down decorrelation in DataFusion</title>
   <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=10">
+  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=11">
   <script src="001_neumann_subquery_correlation/diagrams.js?v=9" defer></script>
-  <script src="001_neumann_subquery_correlation/walkthrough.js?v=10" defer></script>
+  <script src="001_neumann_subquery_correlation/walkthrough.js?v=11" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -157,10 +157,10 @@ WHERE orders.buyer = <mark>customers.name</mark></code></pre>
 <tr><td>Ben</td><td><code>'Ada' = 'Ben'</code></td><td>No</td></tr></tbody></table></div>
 <p>Only <strong>Ada</strong> comes back. Substituting one name at a time tells us what the SQL means. DataFusion can get that answer without running a separate query for every customer.</p>
 <h3>What happens if we remove one line?</h3>
-<p>Turn off the name check. Watch Ben's row. Then turn it back on and give Ada another order.</p>
+<p>What happens to Ben if we delete <code>WHERE orders.buyer = customers.name</code>? Clear the first checkbox to try it. Then check it again and give Ada a second order.</p>
 <div class="first-experiment" id="first-controls" data-first>
   <div class="first-options" hidden>
-    <label><input type="checkbox" data-linked checked> Check each customer's name</label>
+    <label><input type="checkbox" data-linked checked> Match the buyer to this customer</label>
     <label><input type="checkbox" data-second> Add a second order for Ada</label>
   </div>
   <div class="first-trace" aria-live="polite" aria-atomic="true">
@@ -174,6 +174,7 @@ WHERE orders.buyer = <mark>customers.name</mark></code></pre>
   </div>
   <details class="first-run"><summary>Show the complete SQL for this version</summary>
     <p>Copy this query into DataFusion. <code>WITH</code> names two sets of rows for this statement. <code>VALUES</code> supplies the rows. The final <code>ORDER BY</code> sorts the names for display.</p>
+    <p>To see the operations DataFusion chose, put <code>EXPLAIN</code> before <code>WITH</code> and run the query with the <a href="#evidence">branch settings</a>.</p>
     <pre class="code sql" data-primer="1"><code>WITH customers(name) AS (
   VALUES ('Ada'), ('Ben')
 ), orders(buyer) AS (
@@ -189,10 +190,10 @@ WHERE EXISTS (
 ORDER BY name;</code></pre>
   </details>
 </div>
-<p><a href="#rewrite-switches">See how this setting changes the rewrite ↓</a></p>
-<p>Without the inner <code>WHERE</code>, the question becomes "Has anyone placed an order?" One order anywhere makes that true for both customers. The subquery is now <strong>uncorrelated</strong>. Removing the condition changed the answer.</p>
+<p>Without the inner <code>WHERE</code>, the subquery asks “Did anyone order?” Ada’s order makes the answer yes, even when we’re looking at Ben. The subquery is now <strong>uncorrelated</strong> because it reads nothing from the current customer.</p>
+<p><a href="#rewrite-switches">Compare the SQL for both questions ↓</a></p>
 <h3>How can DataFusion remove the dependency and keep the answer?</h3>
-<p>Keep the name check and give Ada two orders. An ordinary <strong>join</strong> makes a row for each matching pair. Ada pairs with two orders, so her name comes out twice.</p>
+<p>Suppose we want customers who placed their own orders. Ada placed two and Ben placed none. An ordinary <strong>join</strong> makes a row for each matching pair. Ada pairs with two orders, so her name comes out twice.</p>
 <p>A <strong>left semi join</strong> keeps each row from the left table if it has any match on the right. Here, the left table is <code>customers</code>. Ada's single customer row survives once. Ben's row drops out.</p>
 <div class="sample"><table><caption>Two orders for Ada, none for Ben</caption><thead><tr><th scope="col">Operation</th><th scope="col">Rows returned</th></tr></thead><tbody><tr><td>WHERE EXISTS</td><td>Ada</td></tr><tr><td>JOIN</td><td>Ada, Ada</td></tr><tr><td>LEFT SEMI JOIN</td><td>Ada</td></tr></tbody></table></div>
 <details class="code-details"><summary>Compare the two joins in DataFusion SQL</summary>
@@ -240,7 +241,7 @@ LEFT SEMI JOIN orders
 <div class="reason">
 <h5>How does DataFusion recognize this case?</h5>
 <p>The initial plan already contains an inner join. Each side supplies one column of <code>orders.buyer = customers.name</code>. Neither column refers to a surrounding query.</p>
-<h5>What happens with the option off?</h5>
+<h5>What happens with top-down decorrelation off?</h5>
 <p>Both settings produce two copies of Ada. Replacing an inner join with a semi join here would silently change the number of rows. No subquery asks the optimizer to test for existence.</p>
 <p class="rule-links"><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation.rs#L39-L55">Find possible dependencies</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/extract_equijoin_predicate.rs#L47-L108">Extract join keys</a></p>
 </div>
@@ -291,7 +292,7 @@ JOIN orders
 <div class="reason">
 <h5>How does DataFusion recognize this case?</h5>
 <p>The SQL already specifies <code>LEFT SEMI JOIN</code>. Its input plan has the very operation that the correlated <code>EXISTS</code> example had to discover.</p>
-<h5>What happens with the option off?</h5>
+<h5>What happens with top-down decorrelation off?</h5>
 <p>Both paths start with <code>LeftSemi</code>. The earlier example reaches that point only after recognizing that no order value is needed. The final plans can look alike even though one started with a subquery.</p>
 <p class="rule-links"><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation.rs#L39-L55">Find possible dependencies</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/extract_equijoin_predicate.rs#L47-L108">Extract join keys</a></p>
 </div>
@@ -300,20 +301,54 @@ JOIN orders
 </details>
 </div>
 </details>
-<p>To see DataFusion's plan, turn on the name check and open the complete SQL in the exercise. Put <code>EXPLAIN</code> before <code>WITH</code> and run it with the <a href="#evidence">branch settings</a>. Look for this line.</p>
+<p>To answer “Did this customer order?” DataFusion moves <code>orders.buyer = customers.name</code> from the inner <code>WHERE</code> to the semi join. Here’s the line to look for in the plan.</p>
 <pre class="code"><code>LeftSemi Join: customers.name = orders.buyer</code></pre>
 <p>The join compares <code>customers.name</code> from its left input with <code>orders.buyer</code> from its right input. Both columns are available to the join, so the plan no longer needs an outer reference.</p>
 <div class="inset"><p>This change to the plan is a <strong>rewrite</strong>. It achieves <strong>decorrelation</strong> by removing the need for an outer reference while keeping the answer the same. Even if two customer rows said Ada, both would survive.</p></div>
 <h3 id="how-to-compare">How did DataFusion know to do that?</h3>
 <p>DataFusion turns SQL into a <strong>plan</strong>, a set of operations on rows. The <strong>analyzer</strong> checks what the expressions mean and which columns they can see. The <strong>optimizer</strong> can then replace operations with others that produce the same answer.</p>
 <p>This branch adds an optional rewrite in the analyzer. That gives it the first chance to handle a subquery. If it turns a question into a join, the later rules see the join. If it leaves the question in place, one of those rules may still know how to answer it. The name <strong>top-down</strong> describes how the rewrite starts with the surrounding query and follows the values it supplies down into the subquery.</p>
-<p>In each walkthrough, <strong>on</strong> and <strong>off</strong> refer to the <a href="#evidence">same branch with one setting changed</a>.</p>
+<p>The plan viewer’s <strong>On</strong> and <strong>Off</strong> buttons keep the SQL fixed. They show two runs of the <a href="#evidence">same branch</a> with top-down decorrelation enabled or disabled.</p>
 <p>The <strong>predicate rule</strong> handles tests such as <code>EXISTS</code>. A <strong>predicate</strong> is a condition that can be true, false or unknown. The scalar rule handles subqueries used as single values. The lateral rule handles a table on the right of a join that uses a value from the left.</p>
 <p>A <strong>tempting mistake</strong> is a different query written to show what a shortcut would lose. The working SQL shows a hand-written way to get the same answer for these inputs. To see what DataFusion actually did, open the recorded plans.</p>
-<p>The walkthrough below follows the <a href="#first-controls">two switches above</a>. Try removing the name check, then look for the comparison the join no longer needs.</p>
 <div id="rewrite-switches" data-rewrites="first">
+<h3>Does Ben need an order of his own?</h3>
+<p>Ada placed every order. Ben placed none. Choose a question to see how <code>EXISTS</code> and a semi join answer it.</p>
+<div class="first-experiment customer-rewrite" data-customer-rewrite>
+  <div data-question-controls hidden>
+    <div class="choice" role="group" aria-label="Which question should the SQL ask?">
+      <button type="button" data-match-buyer="yes" aria-pressed="true">Did this customer order?</button>
+      <button type="button" data-match-buyer="no" aria-pressed="false">Did anyone order?</button>
+    </div>
+    <div class="first-options">
+      <label><input type="checkbox" data-second-order> Add a second order for Ada</label>
+    </div>
+  </div>
+  <div class="first-trace" aria-live="polite" aria-atomic="true">
+    <div class="first-output"><span>Buyers in <code>orders</code></span> <strong data-buyers>Ada</strong></div>
+    <div class="first-output">Both queries return <strong data-names>Ada</strong></div>
+    <p data-reason>Ben has no order of his own. Both queries check the buyer’s name, so only Ada qualifies.</p>
+  </div>
+  <div class="customer-sql">
+    <div>With <code>EXISTS</code>
+      <pre><code>SELECT name FROM customers
+WHERE EXISTS (
+  SELECT 1 FROM orders<span data-buyer-filter>
+  <mark>WHERE orders.buyer = customers.name</mark></span>
+)
+ORDER BY name;</code></pre>
+    </div>
+    <div>With a semi join
+      <pre><code>SELECT name FROM customers
+LEFT SEMI JOIN orders
+  <mark data-join-condition>ON orders.buyer = customers.name</mark>
+ORDER BY name;</code></pre>
+    </div>
+  </div>
+</div>
+<p>When we ask about each customer, the comparison moves from <code>WHERE</code> to <code>ON</code>. When we ask whether anyone ordered, there’s no name to compare. <code>ON TRUE</code> lets any order count, but there still has to be at least one.</p>
 <div class="rewrite" data-case="33">
-<div class="rewrite-kicker">Walk through the rewrite · Name check on · One order</div>
+<div class="rewrite-kicker">Did this customer order? · One order</div>
 <h4>How does the planner find the join key?</h4>
 <ol class="rewrite-steps">
 <li>Look for required equalities in the inner filter. Here the only one connects <code>customers.name</code> to <code>orders.buyer</code>. Both are text.</li>
@@ -359,7 +394,7 @@ ORDER BY name;</code></pre>
 <div class="reason">
 <h5>How does DataFusion recognize this case?</h5>
 <p>The analyzer finds <code>EXISTS</code> directly in <code>WHERE</code>. The outer query needs a decision about each customer. It never reads the <code>1</code> in the inner query. The analyzer records one outer column, <code>customers.name</code>.</p>
-<h5>What happens with the option off?</h5>
+<h5>What happens with top-down decorrelation off?</h5>
 <p>The existing predicate rule gets there too. It moves the equality out of the subquery, adds <code>buyer</code> to its output and builds a semi join. A later optimizer rule turns the join condition into a pair of keys. Compare where <code>LeftSemi</code> first appears in the two plans.</p>
 <p class="rule-links"><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L178-L232">Choose a semi or anti join</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/equality.rs#L159-L252">Check the equalities</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/decorrelate_predicate_subquery.rs#L52-L153">Existing predicate rule</a></p>
 </div>
@@ -368,8 +403,8 @@ ORDER BY name;</code></pre>
 </details>
 </div>
 <div class="rewrite" data-case="34" hidden>
-<div class="rewrite-kicker">Walk through the rewrite · Name check off · One order</div>
-<h4>What if the name check is off?</h4>
+<div class="rewrite-kicker">Did anyone order? · One order</div>
+<h4>Why does the join say <code>ON TRUE</code>?</h4>
 <ol class="rewrite-steps">
 <li>Read the orders independently. There is no name to substitute.</li>
 <li>Use a semi join with a condition that is always true. Any order can satisfy it for every customer. With zero orders it would keep nobody.</li>
@@ -414,7 +449,7 @@ ORDER BY name;</code></pre>
 <div class="reason">
 <h5>How does DataFusion recognize this case?</h5>
 <p>Without the comparison the inner query reads no customer column. The analyzer still sees a request for a yes or no answer in <code>WHERE</code>. Its list of required outer columns is empty.</p>
-<h5>What happens with the option off?</h5>
+<h5>What happens with top-down decorrelation off?</h5>
 <p>The predicate rule also builds a semi join on <code>TRUE</code>. There is an <code>EXISTS</code> to simplify, but no correlation to remove. Adding a second order changes the input size in both versions without changing how the planner chooses a join.</p>
 <p class="rule-links"><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L105-L176">Build the binding domain</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L178-L232">Choose a semi or anti join</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/decorrelate_predicate_subquery.rs#L52-L153">Existing predicate rule</a></p>
 </div>
@@ -423,7 +458,7 @@ ORDER BY name;</code></pre>
 </details>
 </div>
 <div class="rewrite" data-case="35" hidden>
-<div class="rewrite-kicker">Walk through the rewrite · Name check on · Two orders</div>
+<div class="rewrite-kicker">Did this customer order? · Two orders</div>
 <h4>How does the planner find the join key?</h4>
 <ol class="rewrite-steps">
 <li>Look for required equalities in the inner filter. Here the only one connects <code>customers.name</code> to <code>orders.buyer</code>. Both are text.</li>
@@ -466,7 +501,7 @@ JOIN orders
 <div class="reason">
 <h5>How does DataFusion recognize this case?</h5>
 <p>The analyzer finds <code>EXISTS</code> directly in <code>WHERE</code>. The outer query needs a decision about each customer. It never reads the <code>1</code> in the inner query. The analyzer records one outer column, <code>customers.name</code>.</p>
-<h5>What happens with the option off?</h5>
+<h5>What happens with top-down decorrelation off?</h5>
 <p>The existing predicate rule gets there too. It moves the equality out of the subquery, adds <code>buyer</code> to its output and builds a semi join. A later optimizer rule turns the join condition into a pair of keys. Compare where <code>LeftSemi</code> first appears in the two plans.</p>
 <p class="rule-links"><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L178-L232">Choose a semi or anti join</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/equality.rs#L159-L252">Check the equalities</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/decorrelate_predicate_subquery.rs#L52-L153">Existing predicate rule</a></p>
 </div>
@@ -475,8 +510,8 @@ JOIN orders
 </details>
 </div>
 <div class="rewrite" data-case="36" hidden>
-<div class="rewrite-kicker">Walk through the rewrite · Name check off · Two orders</div>
-<h4>What if the name check is off?</h4>
+<div class="rewrite-kicker">Did anyone order? · Two orders</div>
+<h4>Why does the join say <code>ON TRUE</code>?</h4>
 <ol class="rewrite-steps">
 <li>Read the orders independently. There is no name to substitute.</li>
 <li>Use a semi join with a condition that is always true. Any order can satisfy it for every customer. With zero orders it would keep nobody.</li>
@@ -517,7 +552,7 @@ SELECT name FROM customers CROSS JOIN orders ORDER BY name;</code></pre>
 <div class="reason">
 <h5>How does DataFusion recognize this case?</h5>
 <p>Without the comparison the inner query reads no customer column. The analyzer still sees a request for a yes or no answer in <code>WHERE</code>. Its list of required outer columns is empty.</p>
-<h5>What happens with the option off?</h5>
+<h5>What happens with top-down decorrelation off?</h5>
 <p>The predicate rule also builds a semi join on <code>TRUE</code>. There is an <code>EXISTS</code> to simplify, but no correlation to remove. Adding a second order changes the input size in both versions without changing how the planner chooses a join.</p>
 <p class="rule-links"><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L105-L176">Build the binding domain</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L178-L232">Choose a semi or anti join</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/decorrelate_predicate_subquery.rs#L52-L153">Existing predicate rule</a></p>
 </div>

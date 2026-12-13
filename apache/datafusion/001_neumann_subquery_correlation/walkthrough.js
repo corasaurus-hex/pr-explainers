@@ -179,13 +179,18 @@ function selectRewrite(group, id) {
   }
 }
 
-function firstQuery(root) {
+function firstQuery(root, rewrite) {
   const linked = field(root, "linked");
   const second = field(root, "second");
   const predicate = field(root, "test");
   const condition = predicate.textContent;
-  const line = field(root, "name-check");
-  const clause = [...line.childNodes];
+  const questions = rewrite.querySelectorAll("[data-match-buyer]");
+  const secondOrder = field(rewrite, "second-order");
+  const join = field(rewrite, "join-condition");
+  const equality = join.textContent;
+  // Copying the SQL should omit the filter too, even when the reader selects the whole block.
+  const filters = [field(root, "name-check"), field(rewrite, "buyer-filter")]
+    .map(node => ({node, clause: [...node.childNodes]}));
   function update() {
     selectRewrite("first", (second.checked ? 35 : 33) + (linked.checked ? 0 : 1));
     const buyers = second.checked ? ["Ada", "Ada"] : ["Ada"];
@@ -199,21 +204,44 @@ function firstQuery(root) {
       if (hits.length) names.push(name);
     }
     field(root, "question").textContent = linked.checked ? "Did this customer order?" : "Did anyone order?";
-    predicate.textContent = linked.checked ? condition : "No name check";
+    predicate.textContent = linked.checked ? condition : "SELECT 1 FROM orders";
     field(root, "returned").textContent = names.join(", ");
     field(root, "why").textContent = !linked.checked
-      ? "The same search now succeeds for both customers. Ben appears even though every order belongs to Ada."
+      ? "Ada has placed an order. That makes the answer yes for Ben too."
       : second.checked ? "Two orders match Ada. EXISTS still makes just one decision for her customer row."
         : "Only Ada's name matches a buyer. Ben drops out.";
     field(root, "extra-order").textContent = second.checked ? ", ('Ada')" : "";
-    line.replaceChildren(...(linked.checked ? clause : []));
+    for (const {node, clause} of filters) node.replaceChildren(...(linked.checked ? clause : []));
+    for (const question of questions) {
+      question.setAttribute("aria-pressed", String(question.dataset.matchBuyer === (linked.checked ? "yes" : "no")));
+    }
+    secondOrder.checked = second.checked;
+    field(rewrite, "buyers").textContent = buyers.join(", ");
+    field(rewrite, "names").textContent = names.join(", ");
+    join.textContent = linked.checked ? equality : "ON TRUE";
+    field(rewrite, "reason").textContent = !linked.checked
+      ? "The orders table has at least one row, so both customers qualify. Ben gets a yes even though Ada placed every order."
+      : second.checked
+        ? "Both orders match Ada and neither matches Ben. The semi join keeps Ada once, just as EXISTS does."
+        : "Ben has no order of his own. Both queries check the buyer’s name, so only Ada qualifies.";
   }
   linked.addEventListener("change", update);
   second.addEventListener("change", update);
+  for (const question of questions) {
+    question.addEventListener("click", () => {
+      linked.checked = question.dataset.matchBuyer === "yes";
+      update();
+    });
+  }
+  secondOrder.addEventListener("change", () => {
+    second.checked = secondOrder.checked;
+    update();
+  });
   root.querySelector(".first-options").hidden = false;
+  field(rewrite, "question-controls").hidden = false;
   update();
 }
-firstQuery(field(document, "first"));
+firstQuery(field(document, "first"), field(document, "customer-rewrite"));
 
 function queryGallery(root) {
   const examples = [...root.querySelectorAll(".worked-query")];
