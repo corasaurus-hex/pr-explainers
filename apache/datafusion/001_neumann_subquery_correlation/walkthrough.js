@@ -618,6 +618,42 @@ experiment.hidden = false;
 variation.addEventListener("change", comparePlans);
 comparePlans();
 
+function defaultStage(stages) {
+  const names = Object.keys(stages);
+  return names.findLast(name => !["initial_logical_plan", "logical_plan", "physical_plan"].includes(name))
+    ?? names.at(-1) ?? "";
+}
+
+function compareResults(current, other) {
+  if (current.failed !== other.failed) {
+    return current.failed ? "This run failed. The other returned rows." : "This run returned rows. The other failed.";
+  }
+  const same = current.result === other.result;
+  if (current.failed) return same ? "Same error in both runs." : "The errors differ.";
+  return same ? "Same rows in both runs." : "The rows differ.";
+}
+
+function displayPlan(plan, current, other, samePlans) {
+  plan.hidden = !current;
+  plan.scrollTop = 0;
+  plan.textContent = current ?? "";
+  if (!current) return "Planning stopped before this run produced a plan.";
+  if (!other) return "The other run produced no plan.";
+  if (samePlans) return "The plans match at every stage recorded.";
+  if (current === other) return "The plans match here but differ at another stage.";
+
+  const lines = current.split("\n");
+  const reference = other.split("\n");
+  const index = lines.findIndex((line, i) => line !== reference[i]);
+  if (index < 0) return "This plan ends before the other one.";
+  const highlight = document.createElement("mark");
+  highlight.textContent = lines[index];
+  const before = index ? lines.slice(0, index).join("\n") + "\n" : "";
+  const after = index + 1 < lines.length ? "\n" + lines.slice(index + 1).join("\n") : "";
+  plan.replaceChildren(before, highlight, after);
+  return `The first difference is on line ${index + 1}.`;
+}
+
 // The archive is optional. The walkthrough and both sets of rows work offline.
 let recordedPlans;
 for (const viewer of document.querySelectorAll(".plan-view")) {
@@ -641,17 +677,21 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     }
     if (!viewer.open || !link.isConnected) return;
     target.innerHTML = `
-      <p>These are two runs of the original SQL on the same branch. Switch the top-down rewrite on or off to compare them.</p>
+      <p>Compare two recorded runs of this query on the same branch.</p>
       <div class="plan-controls">
-        <div class="choice" role="group" aria-label="Top-down decorrelation">
-          <button type="button" data-mode="on">On</button>
-          <button type="button" data-mode="off">Off</button>
+        <div>
+          Top-down decorrelation
+          <div class="choice" role="group" aria-label="Top-down decorrelation">
+            <button type="button" data-mode="on">On</button>
+            <button type="button" data-mode="off">Off</button>
+          </div>
         </div>
         <label>Plan stage<select></select></label>
       </div>
-      <p class="plan-rule" aria-live="polite"></p>
+      <p class="plan-comparison" role="status" aria-atomic="true"><strong></strong> <span></span></p>
+      <p class="plan-rule"></p>
       <pre class="plan-body" tabindex="0" aria-label="Recorded plan"></pre>
-      <strong>Result of running the original query</strong>
+      <strong class="plan-result"></strong>
       <pre class="result-rows" tabindex="0"></pre>
       <a href="#compare-runs">How to read these plans</a>`;
     const select = target.querySelector("select");
@@ -659,6 +699,10 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     const plan = target.querySelector(".plan-body");
     const rule = target.querySelector(".plan-rule");
     const result = target.querySelector(".result-rows");
+    const comparison = target.querySelector(".plan-comparison");
+    const samePlans = Object.keys(record.on.stages).length === Object.keys(record.off.stages).length &&
+      Object.entries(record.on.stages).every(([name, text]) => record.off.stages[name] === text);
+    const selected = {on: defaultStage(record.on.stages), off: defaultStage(record.off.stages)};
     const labels = {
       initial_logical_plan: "Initial plan",
       type_coercion: "After type adjustments",
@@ -671,8 +715,33 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
       logical_plan: "Final logical plan",
       physical_plan: "Physical plan",
     };
-    function show(mode) {
+    let mode;
+    function renderStage() {
+      const other = mode === "on" ? "off" : "on";
+      const stage = selected[mode];
+      const text = record[mode].stages[stage];
+      const reference = record[other].stages[selected[other]];
+      rule.textContent = stage || "No logical plan returned";
+      let note = displayPlan(plan, text, reference, samePlans);
+      if (text && reference && stage !== selected[other]) {
+        const otherStage = labels[selected[other]] || "Analyzer error";
+        note += ` Comparing with ${other === "on" ? "On" : "Off"} · ${otherStage}.`;
+      }
+      comparison.querySelector("span").textContent = note;
+    }
+    select.addEventListener("change", () => {
+      const other = mode === "on" ? "off" : "on";
+      selected[mode] = select.value;
+      // Some rules run in only one configuration. Keep the other run's own stage in that case.
+      if (Object.hasOwn(record[other].stages, select.value)) selected[other] = select.value;
+      renderStage();
+    });
+    function show(next) {
+      if (next === mode) return;
+      mode = next;
       const {stages, result: outcome, failed} = record[mode];
+      const other = mode === "on" ? record.off : record.on;
+      const label = mode === "on" ? "On" : "Off";
       const names = Object.keys(stages);
       for (const button of buttons) {
         button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
@@ -680,15 +749,10 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
       select.replaceChildren(...names.map(name => new Option(labels[name] || "Analyzer error", name)));
       select.disabled = !names.length;
       if (!names.length) select.add(new Option("Planning stopped", ""));
-      select.value = names.findLast(name => !["initial_logical_plan", "logical_plan", "physical_plan"].includes(name))
-        ?? names.at(-1) ?? "";
-      select.onchange = () => {
-        rule.textContent = select.value || "No logical plan returned";
-        plan.hidden = !select.value;
-        plan.textContent = stages[select.value] ?? "";
-        plan.scrollTop = 0;
-      };
-      select.onchange();
+      select.value = selected[mode];
+      comparison.querySelector("strong").textContent = `${label} · ${compareResults(record[mode], other)}`;
+      target.querySelector(".plan-result").textContent = `${failed ? "Error" : "Result"} with top-down decorrelation ${mode}`;
+      renderStage();
       result.textContent = outcome;
       result.dataset.failed = String(failed);
     }

@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#f7f8f4">
   <title>Top-down decorrelation in DataFusion</title>
   <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=9">
+  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=10">
   <script src="001_neumann_subquery_correlation/diagrams.js?v=9" defer></script>
-  <script src="001_neumann_subquery_correlation/walkthrough.js?v=9" defer></script>
+  <script src="001_neumann_subquery_correlation/walkthrough.js?v=10" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -8009,6 +8009,8 @@ RESET datafusion.sql_parser.dialect;</code></pre>
 <p>The <a href="001_neumann_subquery_correlation/examples.json?v=9" download>original set of examples</a> contains the SQL and expected outcome for each of 53 cases, including all four settings of the <a href="#first-query">first experiment</a>, the two joins, the <a href="#more-queries">fourteen variations</a> and both choices in the CASE animation. Fifty-one return rows. One fails during planning and one fails when a scalar requests its second row.</p>
 <p>Each case was checked on this branch with the setting on in the four layouts below. The file uses JSON null for a missing SQL value and text for other cell values, just as the result comparison reads them. Run the statements separately so that an expected error doesn't stop the remaining cases.</p>
 <h3 id="compare-runs">Read the comparisons beside the queries</h3>
+<p>Choose <strong>On</strong> or <strong>Off</strong> to see the recorded run for this example. Pick the initial or final plan to compare the same stage in both runs. If only one run has the stage you chose, switching back restores it.</p>
+<p>The first line that differs is highlighted. The <a href="#rewrite-switches">customer query</a> can return the same names through two different plans. For the explicit joins above it, even the plans match. To see different rows, try the <a href="#cast-count">cast example</a>.</p>
 <p>The <a href="001_neumann_subquery_correlation/plans.json?v=9" download>recorded plan archive</a> follows the same 53 cases in the same order. Each statement ran twice per setting for this comparison, once by itself and once with <code>EXPLAIN VERBOSE</code>. Both runs used four partitions and a batch size of 8192.</p>
 <p>The viewer keeps the initial logical plan, selected changes relevant to the rewrite and the final logical plan when available. The <a href="#asof-boundary">direct ASOF example</a> also includes the final physical plan. The name above each plan comes from DataFusion. The explanations of individual decisions come from tracing the linked code.</p>
 <p>Read a plan from its indented inputs toward the operation above them. Look for <code>outer_ref</code> in the initial filter, then find the join key, window partition or scalar argument in the next plan. Some plans keep the old expression text as a column label. An alias alone does not mean the engine still evaluates that expression.</p>
