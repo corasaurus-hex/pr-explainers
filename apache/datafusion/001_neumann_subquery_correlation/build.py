@@ -13,7 +13,7 @@ import sys
 from textwrap import dedent
 
 root = Path(__file__).resolve().parent
-revision = '5e3f09359956c8c3e5f505f0f7c48e226df15d1b'
+revision = 'f5733898abd6abf9ace0cbaeae5470699d3cd6e0'
 checkout = Path(sys.argv[1])
 module = 'top_down_decorrelation'
 
@@ -27,20 +27,30 @@ def excerpt(path, start, end, crate='optimizer'):
 
 
 snippets = {
-    'prepare': excerpt(module, 86, 104),
+    'prepare': excerpt('top_down_decorrelation', 87, 111),
     'scalar': excerpt(f'{module}/consumer', 120, 139),
     'marks': excerpt(f'{module}/frontier/consumers', 419, 455),
     'presence': excerpt(f'{module}/frontier/aggregate', 308, 324),
     'rank': excerpt(f'{module}/frontier/ordered', 487, 497),
     'active': excerpt(f'{module}/frontier/sharing', 506, 534),
     'lookup': excerpt('scalar_subquery/lookup', 141, 158, 'physical-plan'),
-    'asof': excerpt('joins/asof_join', 1007, 1013, 'physical-plan'),
-    'output': excerpt(module, 161, 164),
-    'dependency': excerpt(module, 216, 225),
+    'asof': excerpt('joins/asof_join', 1256, 1259, 'physical-plan'),
+    'output': excerpt('top_down_decorrelation', 168, 171),
+    'dependency': excerpt('top_down_decorrelation', 223, 238),
     'analyzer': excerpt('analyzer/mod', 165, 185),
     'consumer': excerpt(f'{module}/consumer', 20, 26),
-    'frontier': excerpt(f'{module}/frontier', 1052, 1065),
+    'frontier': excerpt(f'{module}/frontier', 1100, 1113),
     'empty': excerpt(f'{module}/frontier/aggregate', 335, 371),
+    'references': excerpt('query', 459, 471, 'sql'),
+    'markInput': excerpt('unparser/scope', 194, 238, 'sql'),
+    'derived': excerpt('unparser/scope', 734, 766, 'sql'),
+    'reuse': excerpt('joins/asof_join', 1775, 1801, 'physical-plan'),
+    'suffix': excerpt('joins/asof_join', 1832, 1844, 'physical-plan'),
+    'lineage': excerpt('top_down_decorrelation/frontier/asof', 70, 87, 'optimizer'),
+    'guardTime': excerpt('top_down_decorrelation/frontier/asof', 490, 509, 'optimizer'),
+    'types': excerpt('logical_plan/plan', 5127, 5161, 'expr'),
+    'classify': excerpt('logical_plan/plan', 4975, 5012, 'expr'),
+    'encode': excerpt('logical_plan/asof', 81, 133, 'substrait'),
 }
 sources = {}
 for path in sorted(root.glob('*.svg')):

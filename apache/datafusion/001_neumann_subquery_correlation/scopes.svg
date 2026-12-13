@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380" role="img" aria-labelledby="title desc">
+  <title id="title">Which query owns COUNT(o.k)?</title>
+  <desc id="desc">The count belongs to the outer query with values 5, NULL and 5. The scalar subquery has a local 1. The lateral input can read the count through it.</desc>
+  <defs>
+    <marker id="down" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#bafa84" d="M0 0 10 5 0 10Z"/></marker>
+  </defs>
+  <rect width="720" height="380" rx="18" fill="#13283c"/>
+  <g font-family="Arial, sans-serif" font-size="21">
+    <text x="30" y="43" fill="#fff" font-weight="bold">Outer query</text>
+    <text x="30" y="83" fill="#dfebf3">o.k</text>
+    <g fill="#1c354b" stroke="#507087"><rect x="84" y="54" width="62" height="40" rx="6"/><rect x="154" y="54" width="94" height="40" rx="6"/><rect x="256" y="54" width="62" height="40" rx="6"/></g>
+    <g text-anchor="middle" fill="#fff"><text x="115" y="82">5</text><text x="201" y="82" fill="#bbcfd9">NULL</text><text x="287" y="82">5</text></g>
+    <text x="364" y="82" fill="#c7fa89" font-weight="bold">COUNT(o.k) = 2</text>
+    <rect x="28" y="116" width="664" height="236" rx="14" fill="#1c354b" stroke="#668399"/>
+    <text x="52" y="157" fill="#fff" font-weight="bold">Scalar subquery</text>
+    <text x="52" y="195" fill="#dfebf3">i.k = 1</text>
+    <text x="156" y="195" fill="#c0d6e3">One local row</text>
+    <rect x="52" y="221" width="616" height="108" rx="10" fill="#edf4ef"/>
+    <text x="74" y="259" fill="#13283c" font-weight="bold">Lateral input</text>
+    <text x="74" y="301" fill="#13283c" font-family="monospace">SELECT COUNT(o.k) AS n</text>
+    <rect x="507" y="251" width="134" height="52" rx="8" fill="#c7fa89"/>
+    <text x="574" y="284" text-anchor="middle" fill="#13283c" font-weight="bold">n = 2</text>
+    <path d="M554 74H575V216" fill="none" stroke="#bafa84" stroke-width="3" marker-end="url(#down)"/>
+    <text x="554" y="157" text-anchor="end" fill="#c7fa89">Pass 2</text>
+    <text x="554" y="187" text-anchor="end" fill="#c7fa89">through</text>
+  </g>
+</svg>

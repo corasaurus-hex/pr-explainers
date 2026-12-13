@@ -1,0 +1,304 @@
+DataFusion f5733898abd6abf9ace0cbaeae5470699d3cd6e0
+ASOF lateral subgroup, four target partitions, optimizer enabled
+
+Q12 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k]
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[upper_v > v], projection=[ts@4, v@5]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q13 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k]
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[upper_v > v], projection=[ts@4, v@5]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q14 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, upper_v]
+        SubqueryAlias: r
+          SubqueryAlias: i
+            TableScan: observations projection=[ts, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[], match=[ts >= ts], bound=[upper_v > v], projection=[ts@2, v@3]
+          SortExec: expr=[ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [ts@0 ASC]
+            SortExec: expr=[ts@0 ASC], preserve_partitioning=[true]
+              DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q15 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k]
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v >= outer_ref(l.lower_v) AND i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.lower_v <= r.v, l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v, lower_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[lower_v <= v, upper_v > v], projection=[ts@5, v@6]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q16 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k]
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[upper_v > v], projection=[ts@4, v@5]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q17 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k]
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v >= outer_ref(l.lower_v) AND i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.lower_v <= r.v, l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v, lower_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[lower_v <= v, upper_v > v], projection=[ts@5, v@6]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q18 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k]
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v >= outer_ref(l.lower_v) AND i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.lower_v <= r.v, l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v, lower_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[lower_v <= v, upper_v > v], projection=[ts@5, v@6]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]
+
+Q19 · logical plan
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k]
+      SubqueryAlias: l
+        TableScan: requests
+      SubqueryAlias: r
+        Subquery:
+          Projection: i.k, i.ts, i.v
+            Filter: i.v >= outer_ref(l.lower_v) AND i.v < outer_ref(l.upper_v)
+              SubqueryAlias: i
+                TableScan: observations
+
+=== Optimized logical plan ===
+Projection: count(Int64(1)) AS count(*) AS requests, count(r.ts) AS matches, sum(r.ts) AS sum_ts, sum(r.v) AS sum_v
+  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]]
+    Projection: r.ts, r.v
+      AsOf Join: match=[l.ts >= r.ts], constraint=On, on=[l.k = r.k], bound=[l.lower_v <= r.v, l.upper_v > r.v]
+        SubqueryAlias: l
+          TableScan: requests projection=[ts, k, upper_v, lower_v]
+        SubqueryAlias: r
+          Projection: i.k, i.ts, i.v
+            SubqueryAlias: i
+              TableScan: observations projection=[ts, k, v]
+
+=== Physical plan ===
+ProjectionExec: expr=[count(Int64(1))@0 as requests, count(r.ts)@1 as matches, sum(r.ts)@2 as sum_ts, sum(r.v)@3 as sum_v]
+  AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+    CoalescePartitionsExec
+      AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1)), count(r.ts), sum(r.ts), sum(r.v)]
+        AsOfJoinExec: on=[(k = k)], match=[ts >= ts], bound=[lower_v <= v, upper_v > v], projection=[ts@5, v@6]
+          SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+            DataSourceExec: partitions=4, partition_sizes=[2, 2, 2, 2]
+          SortPreservingMergeExec: [k@0 ASC, ts@1 ASC]
+            ProjectionExec: expr=[k@1 as k, ts@0 as ts, v@2 as v]
+              SortExec: expr=[k@1 ASC, ts@0 ASC], preserve_partitioning=[true]
+                DataSourceExec: partitions=4, partition_sizes=[1, 1, 0, 0]

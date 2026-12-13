@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" role="img" aria-labelledby="title desc">
+  <title id="title">Search the tree and the newer readings</title>
+  <desc id="desc">Positions 1 to 16 are indexed. Positions 17, 18 and 19 are also eligible by time. Position 20 stops the cursor. For an interval from 3 inclusive to 5 exclusive, position 18 with value 4 beats an indexed match.</desc>
+  <rect width="720" height="360" rx="18" fill="#13283c"/>
+  <g font-family="Arial, sans-serif" font-size="20">
+    <text x="28" y="42" fill="#fff" font-weight="bold">Scan order · accept 3 ≤ v &lt; 5</text>
+    <path d="M32 99V87H560V99" fill="none" stroke="#bafa84" stroke-width="2"/>
+    <text x="295" y="76" fill="#c7fa89" text-anchor="middle">Time-eligible prefix</text>
+    <g text-anchor="middle">
+      <rect x="28" y="116" width="216" height="110" rx="9" fill="#d5efea"/>
+      <g fill="#14283d">
+        <text x="136" y="153">Positions 1–16</text>
+        <text x="136" y="193" font-weight="bold">Indexed</text>
+      </g>
+      <g fill="#edf4ef">
+        <rect x="258" y="116" width="93" height="110" rx="9"/>
+        <rect x="363" y="116" width="93" height="110" rx="9" fill="#c7fa89"/>
+        <rect x="468" y="116" width="93" height="110" rx="9"/>
+      </g>
+      <g fill="#14283d">
+        <text x="304" y="153">17</text><text x="304" y="193">v = 2</text>
+        <text x="409" y="153">18</text><text x="409" y="193" font-weight="bold">v = 4</text>
+        <text x="514" y="153">19</text><text x="514" y="193">v = 5</text>
+      </g>
+      <rect x="581" y="116" width="111" height="110" rx="9" fill="#1c354b" stroke="#a7c1cd" stroke-dasharray="6 4"/>
+      <g fill="#fff"><text x="637" y="153">20</text><text x="637" y="193">Too late</text></g>
+      <g fill="#c0d6e3"><text x="136" y="262">Search tree</text><text x="409" y="262">Scan suffix</text><text x="637" y="262">Stop</text></g>
+    </g>
+    <path d="M28 286H692" stroke="#426078"/>
+    <text x="28" y="326" fill="#c7fa89" font-weight="bold">18 wins.</text>
+    <text x="133" y="326" fill="#fff">It follows every indexed match. Position 19 fails.</text>
+  </g>
+</svg>

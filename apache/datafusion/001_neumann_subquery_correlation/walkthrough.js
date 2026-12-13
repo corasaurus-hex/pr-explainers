@@ -548,7 +548,7 @@ for (const block of document.querySelectorAll("pre.code, .svg-content pre")) {
   const bar = document.createElement("div");
   bar.className = "source-bar";
   const label = document.createElement("span");
-  label.textContent = block.matches(".sql") ? "SQL" : code.dataset.rust ? "Rust" :
+  label.textContent = block.matches(".sql") ? "SQL" : code.dataset.rust ? "Rust" : block.matches(".result") ? "Result" :
     block.closest(".svg-content") ? "SVG" : block.matches(".plan") ? "Plan sketch" :
     block.matches(".shell") ? "Shell" : "EXPLAIN";
   bar.append(label);
@@ -559,7 +559,7 @@ for (const block of document.querySelectorAll("pre.code, .svg-content pre")) {
     wrap.setAttribute("aria-pressed", String(shouldWrap));
     block.classList.toggle("wrap-code", shouldWrap);
   }
-  wrapCode(matchMedia("(max-width: 660px)").matches && block.matches(".sql, .plan, .shell"));
+  wrapCode(Boolean(block.closest(".probe")) || matchMedia("(max-width: 660px)").matches && block.matches(".sql, .plan, .shell"));
   wrap.addEventListener("click", () => wrapCode(!block.classList.contains("wrap-code")));
   bar.append(wrap);
   block.before(bar);
@@ -777,3 +777,123 @@ for (const choice of search.querySelectorAll(".choice")) {
 }
 showCandidates();
 search.hidden = false;
+
+const intervalSearch = document.querySelector("#interval-search");
+const intervalReadings = Array.from(intervalSearch.querySelectorAll("[data-reading]"), node => ({
+  node,
+  time: Number(node.dataset.reading),
+  value: Number(node.dataset.value),
+}));
+
+function showInterval() {
+  const selected = key => intervalSearch.querySelector(`[data-${key}][aria-pressed="true"]`).dataset;
+  const option = key => intervalSearch.querySelector(`[data-option="${key}"]`).checked;
+  const {request, ts, low} = selected("request");
+  const time = Number(ts);
+  const phase = Number(selected("phase").phase);
+  const forward = option("forward");
+  const strict = option("strict");
+  const inclusive = option("inclusive");
+  const strictTime = option("strict-time");
+  const lower = option("null") ? null : Number(low);
+  for (const button of intervalSearch.querySelectorAll("[data-request]")) {
+    if (button.dataset.request === "B") continue;
+    const minimum = lower === null ? "NULL" : button.dataset.low;
+    const bounds = `${strict ? "(" : "["}${minimum}, 5${inclusive ? "]" : ")"}`;
+    button.querySelector("small").textContent = `${button.dataset.ts} · ${bounds}`;
+  }
+  const acceptedTime = t => t === time ? !strictTime : forward ? t > time : t < time;
+  const acceptedValue = v => lower !== null &&
+    (v > lower || (!strict && v === lower)) && (v < 5 || (inclusive && v === 5));
+  const candidates = intervalReadings.filter(r => acceptedTime(r.time) && acceptedValue(r.value));
+  const winner = forward ? candidates.at(0) : candidates.at(-1);
+  const comparison = (forward ? ">" : "<") + (strictTime ? "" : "=");
+  const range = `${lower ?? "NULL"} ${strict ? "<" : "<="} v ${inclusive ? "<=" : "<"} 5`;
+  intervalSearch.querySelector(".interval-rule").textContent =
+    `${request} · ts ${comparison} ${time} · ${range}`;
+  for (const row of intervalReadings) {
+    let state = "Outside time";
+    if (acceptedTime(row.time)) {
+      if (phase === 1) state = "In time";
+      else if (!acceptedValue(row.value)) state = "Excluded";
+      else state = phase === 3 && row === winner ? "Winner" : "Eligible";
+    }
+    row.node.querySelector("strong").textContent = state;
+    row.node.dataset.state = state;
+  }
+  intervalSearch.querySelector("output").textContent = phase < 3 ? "Pending" : winner?.time ?? "NULL";
+  let reason;
+  if (phase === 1) {
+    const admitted = intervalReadings.filter(r => acceptedTime(r.time)).length;
+    reason = `${admitted} of 4 observations pass the time test. Next check their values.`;
+  } else if (lower === null) {
+    reason = "A comparison with NULL can’t be true. The request survives without a match.";
+  } else if (phase === 2) {
+    reason = `${candidates.length} of 4 observations pass both tests. Choose the nearest in time.`;
+  } else if (!winner) {
+    reason = "No observation passes both tests. The request survives without a match.";
+  } else {
+    const direction = forward ? "earliest" : "latest";
+    reason = `Time ${winner.time} has value ${winner.value}. It’s the ${direction} eligible time.`;
+  }
+  intervalSearch.querySelector(".interval-reason").textContent = reason;
+}
+
+intervalSearch.addEventListener("change", showInterval);
+intervalSearch.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  for (const peer of button.closest("fieldset").querySelectorAll("button")) {
+    peer.setAttribute("aria-pressed", String(peer === button));
+  }
+  showInterval();
+});
+showInterval();
+intervalSearch.hidden = false;
+
+// Decimal(38, 2) has more precision than a JavaScript Number.
+document.querySelector(".budget-example").hidden = false;
+const priceQuotes = [[7, "184467440737095516.15"], [9, "184467440737095516.16"]];
+const cents = value => BigInt(value.replace(".", ""));
+for (const control of document.querySelectorAll("[data-budget]")) {
+  control.addEventListener("click", () => {
+    for (const peer of control.parentNode.querySelectorAll("button")) {
+      peer.setAttribute("aria-pressed", String(peer === control));
+    }
+    const cap = cents(control.dataset.budget);
+    const [time, price] = priceQuotes.findLast(([, amount]) => cents(amount) < cap);
+    control.parentNode.querySelector("output").textContent = `Time ${time} · price ${price}`;
+  });
+  control.hidden = false;
+}
+
+const prefixSearch = document.querySelector("#prefix-search");
+function advancePrefix(request) {
+  const horizon = Number(request.dataset.horizon);
+  for (const button of prefixSearch.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button === request));
+  }
+  let best = 4;
+  let through = 16;
+  for (const card of prefixSearch.querySelectorAll("[data-position]")) {
+    const {time, value, position} = card.dataset;
+    let state = "Outside time";
+    if (Number(time) <= horizon) {
+      through = Number(position);
+      if (Number(value) >= 3 && Number(value) < 5) best = through;
+      state = best === through ? "Winner" : "Excluded";
+    }
+    card.dataset.state = state;
+    card.querySelector("strong").textContent = state;
+  }
+  prefixSearch.querySelector(".prefix-index").dataset.state = best === 4 ? "Winner" : "Indexed";
+  prefixSearch.querySelector("output").textContent = best;
+  prefixSearch.querySelector(".interval-reason").textContent = through === 16
+    ? "The entire eligible prefix is indexed. The next reading arrives at time 23."
+    : `The suffix contains ${through - 16} new ${through === 17 ? "reading" : "readings"}. Position ${through + 1} is still too late.`;
+}
+for (const button of prefixSearch.querySelectorAll("button")) {
+  button.addEventListener("click", () => advancePrefix(button));
+}
+advancePrefix(prefixSearch.querySelector('[aria-pressed="true"]'));
+prefixSearch.hidden = false;
