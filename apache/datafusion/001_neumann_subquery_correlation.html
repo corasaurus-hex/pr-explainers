@@ -155,7 +155,7 @@ WHERE orders.buyer = <mark>customers.name</mark></code></pre>
 <thead><tr><th scope="col">Customer</th><th scope="col">Test on the one order</th><th scope="col">Keep?</th></tr></thead>
 <tbody><tr><td>Ada</td><td><code>'Ada' = 'Ada'</code></td><td>Yes</td></tr>
 <tr><td>Ben</td><td><code>'Ada' = 'Ben'</code></td><td>No</td></tr></tbody></table></div>
-<p>Only <strong>Ada</strong> comes back. Substituting one name at a time tells us what the SQL means. DataFusion can get that answer without running a separate search for every customer.</p>
+<p>Only <strong>Ada</strong> comes back. Substituting one name at a time tells us what the SQL means. DataFusion can get that answer without running a separate query for every customer.</p>
 <h3>What happens if we remove one line?</h3>
 <p>Turn off the name check. Watch Ben's row. Then turn it back on and give Ada another order.</p>
 <div class="first-experiment" id="first-controls" data-first>
