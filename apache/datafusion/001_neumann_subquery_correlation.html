@@ -7111,7 +7111,6 @@ WHERE EXISTS (SELECT 1 FROM foo(1) a WHERE a.k = o.k)
 <section id="review">
 <div class="eyebrow">Review the branch · 29 / 35</div>
 <h2>How to compare the design with the code</h2>
-<p>For an overview of the diff, start with the <a href="#breakdown">change breakdown</a>.</p>
 <p>Pick a behavior you want to verify. Start with its observable result. Then check the operation that could change it and the test that would expose the mistake. The <a href="#inventory">change inventory</a> covers every file, including generated code and fixtures.</p>
 <h3>Route 1 · Follow a binding</h3>
 <p>In the <a href="#nested">three-level query</a>, locate both columns called <code>k</code>. Follow the outer reference through SQL name resolution, <code>BindingIndex</code> and the child's <code>OutputMap</code>. Check the final projection for private fields and compare the resulting schema.</p>
@@ -8125,7 +8124,7 @@ cargo test --profile ci --test sqllogictests -- decorrelation_issues.slt</code><
 <h2>Why did 219 files change?</h2>
 <p>The new optimizer pass spans <strong>13 files</strong> and 7,648 of the 48,144 added lines. Dedicated tests and fixtures account for <strong>43.5%</strong> of all additions.</p>
 <p>The <a href="https://github.com/corasaurus-hex/datafusion/compare/1b458bb8325408a72d2ef6f757a35dd0b8954d3e...f5733898abd6abf9ace0cbaeae5470699d3cd6e0">snapshot diff</a> adds 83 files and edits 136. It touches 21 workspace packages, including the benchmarks.</p>
-<p>Choose an area to see the breakdown. The last two columns count lines. Each bar shows the row’s share of its column total.</p>
+<p>The last two columns count lines added and removed. Each bar shows the row’s share of its column total.</p>
 <div class="sample diff-counts"><table>
 <caption class="visually-hidden">All changes by area</caption>
 <thead><tr><th scope="col">Area</th><th scope="col">Files</th><th scope="col">Added</th><th scope="col">Removed</th></tr></thead>
@@ -8137,11 +8136,11 @@ cargo test --profile ci --test sqllogictests -- decorrelation_issues.slt</code><
 </tbody>
 <tfoot><tr><th scope="row">Whole branch</th><td>219</td><td>48,144</td><td>2,525</td></tr></tfoot>
 </table></div>
-<p class="source-links"><a download href="001_neumann_subquery_correlation/changes.csv">Download per-file counts (CSV)</a> · <a href="#inventory">Find a file and its related tests</a></p>
-<p><strong>Reviewing the implementation?</strong> The first two groups cover 125 files with 23,190 additions and 2,303 deletions. That includes tests written inside the Rust source files.</p>
+<p class="source-links"><a download href="001_neumann_subquery_correlation/changes.csv">Download per-file counts (CSV)</a> · <a href="#inventory">File inventory and related tests</a></p>
+<p>Planning, execution and plan formats together account for <strong>125 files</strong>, 23,190 additions and 2,303 deletions. Those counts include tests written inside Rust source files.</p>
 <p>Each file counts once, by its main purpose. Git includes the six binary fixtures in the file count and omits them from the line totals.</p>
 <h3 id="where-plans-change">Planning and execution</h3>
-<p>In the <a href="#first-query">first example</a>, the SQL planner works out which query supplies <code>customers.name</code>. The optimizer can then turn “Did this customer order?” into a semi join. When the engine runs that join, it returns Ada’s customer row just once, even if she placed ten orders.</p>
+<p>The SQL planner records which query supplies each outer column. The new optimizer pass uses that information to <a href="#traversal">rewrite the plan</a>. The execution changes cover cases such as <a href="#execution">a scalar subquery that only some rows need</a>.</p>
 <div class="sample diff-counts"><table>
 <caption class="visually-hidden">Planning and execution by change type</caption>
 <thead><tr><th scope="col">Change</th><th scope="col">Files</th><th scope="col">Added</th><th scope="col">Removed</th></tr></thead>
@@ -8156,7 +8155,7 @@ cargo test --profile ci --test sqllogictests -- decorrelation_issues.slt</code><
 </tbody>
 <tfoot><tr><th scope="row">Subtotal</th><td>80</td><td>17,030</td><td>1,209</td></tr></tfoot>
 </table></div>
-<p><strong>What changes with the option off?</strong> DataFusion skips the new pass, but both paths use the revised name resolution and some of the same optimizer rules. To check those changes, <a href="#review">compare the fork with the Apache base</a>.</p>
+<p>With top-down decorrelation off, DataFusion skips the new pass. Changes to name resolution and shared optimizer rules still apply.</p>
 <h3 id="where-plans-travel">SQL and plan formats</h3>
 <p>Suppose two inputs both have a field named <code>v</code>. Writing just the name leaves the next reader guessing which <code>v</code> to use.</p>
 <p>The unparser turns a plan back into SQL. Protobuf and Substrait let another reader reconstruct the plan. All three have to preserve <a href="#wire-scope">which input supplied the field</a>.</p>
@@ -8198,15 +8197,6 @@ cargo test --profile ci --test sqllogictests -- decorrelation_issues.slt</code><
 </tbody>
 <tfoot><tr><th scope="row">Subtotal</th><td>31</td><td>4,026</td><td>14</td></tr></tfoot>
 </table></div>
-<h3>Where to start in the code</h3>
-<p>Start with four of the 13 files in the new optimizer pass. Follow the <a href="#traversal">count example</a> through the first three. For the fourth, switch to the <a href="#execution">conditional query</a>.</p>
-<ol class="reading-list">
-<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation.rs#L86-L112"><code>top_down_decorrelation.rs</code></a> · Which columns does the inner query read from an outer row?</li>
-<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/consumer.rs#L19-L35"><code>consumer.rs</code></a> · Does the caller need to know whether a row exists, get a single value, compare values or receive a table?</li>
-<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L31"><code>frontier.rs</code></a> · How does the rewrite carry those outer values through the plan and match results back to the original rows?</li>
-<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L15"><code>demand.rs</code></a> · If a scalar subquery appears in a <code>CASE</code> branch, which rows actually need its answer?</li>
-</ol>
-<p>For a specific operation, the <a href="#inventory">change inventory</a> lists the relevant files and points to related checks.</p>
 <a class="continue" href="#top">Back to the start ↑</a>
 </section></article>
   </div>
