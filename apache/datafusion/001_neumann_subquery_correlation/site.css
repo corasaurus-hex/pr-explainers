@@ -356,6 +356,28 @@ article .inset p { margin: 0; }
 .sample td, .sample th { padding: .55rem .72rem; vertical-align: top; }
 .sample th { background: #e0ece8; font-weight: 670; color: #254d43; }
 .sample tr + tr td { border-top: 1px solid var(--line); }
+.diff-counts th:not(:first-child), .diff-counts td {
+  width: 16%;
+  text-align: right;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.diff-counts tbody th { background: var(--white); color: var(--ink); font-weight: 500; }
+.diff-counts tbody tr + tr th { border-top: 1px solid var(--line); }
+.diff-counts tfoot td { background: #e0ece8; color: #254d43; font-weight: 670; }
+.diff-counts meter {
+  display: block;
+  appearance: none;
+  border: 0;
+  width: 100%;
+  height: .32rem;
+  margin-top: .35rem;
+  background: var(--soft);
+  border-radius: .25rem;
+}
+.diff-counts meter::-webkit-meter-bar { background: var(--soft); border: 0; }
+.diff-counts meter::-webkit-meter-optimum-value { background: var(--teal); }
+.diff-counts meter::-moz-meter-bar { background: var(--teal); }
 .finder { margin: 1.3rem 0; }
 .finder label { display: block; font-size: 1rem; font-weight: 640; }
 .finder input, .jump select { display: block; background: var(--white); color: var(--ink); border: 1px solid #94aaa4; border-radius: .38rem; padding: .62rem .75rem; font: 1rem var(--sans); width: 100%; min-height: 44px; }
@@ -469,6 +491,8 @@ article .inset p { margin: 0; }
 }
 @media(max-width: 380px) {
   .wrap { width: calc(100% - 1.6rem); }
+  .diff-counts table { font-size: .8rem; }
+  .diff-counts td, .diff-counts th { padding-inline: .25rem; }
   .work-controls button { font-size: .8rem; padding-inline: .35rem; }
   .counter .choice { gap: .28rem; }
   .counter .choice small { font-size: .75rem; }

@@ -1,0 +1,220 @@
+area,change_type,status,path,lines_added,lines_removed,binary
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation.rs,999,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/consumer.rs,667,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/demand.rs,615,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier.rs,1536,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs,408,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/asof.rs,555,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs,570,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/equality.rs,318,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/joins.rs,577,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/ordered.rs,538,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/sets.rs,191,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/frontier/sharing.rs,547,0,false
+Planning and execution,Top-down decorrelation,added,datafusion/optimizer/src/top_down_decorrelation/table_functions.rs,127,0,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/cte.rs,9,4,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/expr/function.rs,104,6,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/expr/identifier.rs,38,51,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/expr/order_by.rs,25,20,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/expr/subquery.rs,46,10,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/planner.rs,340,6,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/query.rs,128,6,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/relation/join.rs,62,9,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/relation/mod.rs,192,50,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/select.rs,242,65,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/statement.rs,5,1,false
+Planning and execution,SQL name resolution and planning,modified,datafusion/sql/src/utils.rs,1,31,false
+Planning and execution,Logical plans and expressions,added,datafusion/expr/src/dependent_scalar.rs,165,0,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/expr.rs,119,2,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/lib.rs,8,0,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/logical_plan/builder.rs,57,21,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/logical_plan/display.rs,19,4,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/logical_plan/mod.rs,5,5,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/logical_plan/plan.rs,617,41,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/logical_plan/tree_node.rs,51,32,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/planner.rs,29,1,false
+Planning and execution,Logical plans and expressions,added,datafusion/expr/src/row_number.rs,142,0,false
+Planning and execution,Logical plans and expressions,added,datafusion/expr/src/set_operation.rs,575,0,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/udaf.rs,17,0,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/udf.rs,30,0,false
+Planning and execution,Logical plans and expressions,modified,datafusion/expr/src/utils.rs,41,16,false
+Planning and execution,Logical plans and expressions,modified,datafusion/functions-window/src/row_number.rs,7,137,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/common/src/config.rs,4,0,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/core/src/execution/session_state.rs,113,1,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/functions-aggregate/src/count.rs,4,0,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/functions-aggregate/src/min_max.rs,8,0,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/functions/src/core/coalesce.rs,4,0,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/functions/src/core/nvl.rs,4,0,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/analyzer/function_rewrite.rs,96,26,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/analyzer/mod.rs,162,2,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/analyzer/type_coercion.rs,24,36,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/decorrelate.rs,3,3,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/eliminate_join.rs,7,9,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/lib.rs,1,0,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/push_down_limit/topk_through_join.rs,4,4,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/rewrite_set_comparison.rs,4,9,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/scalar_subquery_to_join.rs,29,11,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/simplify_expressions/expr_simplifier.rs,117,97,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/simplify_expressions/simplify_exprs.rs,37,56,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/unions_to_filter.rs,6,8,false
+Planning and execution,Configuration and optimizer integration,modified,datafusion/optimizer/src/utils.rs,42,11,false
+Planning and execution,Table functions and providers,modified,datafusion/catalog-listing/src/table.rs,4,0,false
+Planning and execution,Table functions and providers,modified,datafusion/catalog/src/default_table_source.rs,131,1,false
+Planning and execution,Table functions and providers,modified,datafusion/catalog/src/streaming.rs,12,0,false
+Planning and execution,Table functions and providers,modified,datafusion/datasource-parquet/src/file_format.rs,4,0,false
+Planning and execution,Table functions and providers,modified,datafusion/datasource/src/file_format.rs,14,0,false
+Planning and execution,Table functions and providers,added,datafusion/expr/src/table_function_expansion.rs,432,0,false
+Planning and execution,Table functions and providers,modified,datafusion/expr/src/table_source.rs,89,0,false
+Planning and execution,Table functions and providers,modified,datafusion/functions-table/src/generate_series.rs,56,23,false
+Planning and execution,Table functions and providers,modified,datafusion/functions-table/src/lib.rs,2,0,false
+Planning and execution,Table functions and providers,added,datafusion/functions-table/src/table_function_expansion.rs,500,0,false
+Planning and execution,Table functions and providers,added,datafusion/functions-table/src/table_function_expansion/proto.rs,220,0,false
+Planning and execution,Table functions and providers,modified,datafusion/session/src/table.rs,28,0,false
+Planning and execution,Physical planning and execution,modified,datafusion/core/src/physical_planner.rs,158,49,false
+Planning and execution,Physical planning and execution,added,datafusion/core/src/physical_planner/demand.rs,513,0,false
+Planning and execution,Physical planning and execution,modified,datafusion/execution/src/task.rs,1,1,false
+Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/materialized_cte.rs,91,11,false
+Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/scalar_subquery.rs,204,60,false
+Planning and execution,Physical planning and execution,added,datafusion/physical-plan/src/scalar_subquery/demand.rs,992,0,false
+Planning and execution,Physical planning and execution,added,datafusion/physical-plan/src/scalar_subquery/lookup.rs,268,0,false
+Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/sorts/builder.rs,55,7,false
+Planning and execution,ASOF join execution,modified,datafusion/physical-plan/src/joins/asof_join.rs,1865,266,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/ast.rs,197,91,false
+SQL and plan formats,SQL unparser,added,datafusion/sql/src/unparser/cte.rs,365,0,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/dialect.rs,63,0,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/expr.rs,191,33,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/mod.rs,44,5,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/plan.rs,1245,582,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/rewrite.rs,425,71,false
+SQL and plan formats,SQL unparser,added,datafusion/sql/src/unparser/scope.rs,867,0,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/utils.rs,16,29,false
+SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto-models/proto/datafusion.proto,134,0,false
+SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto/src/logical_plan/from_proto.rs,24,5,false
+SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto/src/logical_plan/mod.rs,422,128,false
+SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto/src/logical_plan/to_proto.rs,40,5,false
+SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto/src/physical_plan/from_proto.rs,39,1,false
+SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto/src/physical_plan/mod.rs,17,3,false
+SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto/src/physical_plan/to_proto.rs,39,10,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/extensions.rs,4,0,false
+SQL and plan formats,Substrait readers and writers,added,datafusion/substrait/src/logical_plan/asof.rs,396,0,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/expr/field_reference.rs,41,10,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/expr/scalar_function.rs,41,0,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/expr/subquery.rs,59,5,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/plan.rs,37,5,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/rel/cross_rel.rs,10,15,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/rel/join_rel.rs,20,22,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/rel/mod.rs,23,5,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/rel/project_rel.rs,2,2,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/rel/set_rel.rs,12,4,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/substrait_consumer.rs,129,5,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/types.rs,13,1,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/consumer/utils.rs,20,1,false
+SQL and plan formats,Substrait readers and writers,added,datafusion/substrait/src/logical_plan/expansion.rs,185,0,false
+SQL and plan formats,Substrait readers and writers,added,datafusion/substrait/src/logical_plan/input.rs,245,0,false
+SQL and plan formats,Substrait readers and writers,added,datafusion/substrait/src/logical_plan/lateral.rs,139,0,false
+SQL and plan formats,Substrait readers and writers,added,datafusion/substrait/src/logical_plan/materialized_cte.rs,311,0,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/mod.rs,16,0,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/expr/field_reference.rs,84,19,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/expr/mod.rs,8,0,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/expr/scalar_function.rs,24,2,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/expr/subquery.rs,1,1,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/plan.rs,33,8,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/rel/join.rs,6,2,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/rel/mod.rs,3,10,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/rel/read_rel.rs,23,1,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/rel/set_rel.rs,40,0,false
+SQL and plan formats,Substrait readers and writers,modified,datafusion/substrait/src/logical_plan/producer/substrait_producer.rs,107,13,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation.rs,511,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/aggregates.rs,262,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/cases.rs,287,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/consumers.rs,1359,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/frontier.rs,817,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/joins.rs,1387,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/live_inner.rs,376,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/oracle.rs,999,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/ordered.rs,371,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/providers.rs,1236,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/sets.rs,389,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/sharing.rs,639,0,false
+Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/core/tests/top_down_decorrelation/sql.rs,256,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/asof_join.slt,255,5,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/cte.slt,54,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/cte_materialized.slt,71,4,false
+Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/test_files/decorrelation_issues.slt,25,0,false
+Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/test_files/decorrelation_issues/compatible.slt.part,1039,0,false
+Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/test_files/decorrelation_issues/enabled_only.slt.part,541,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/delete.slt,7,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/information_schema.slt,9,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/join.slt.part,8,1,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/joins.slt,10,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/lateral_join.slt,157,6,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/subquery.slt,1377,1,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/subquery_decorrelation.slt,624,63,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/subquery_projection.slt,7,0,false
+Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/test_files/top_down_decorrelation.slt,888,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/unnest.slt,30,2,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/update.slt,7,0,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/unparser_known_failures.txt,0,1,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/extensions.rs,311,0,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/joins.rs,170,2,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/materialized_cte.rs,229,1,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/scalar_subquery.rs,90,0,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/udfs.rs,103,0,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/roundtrip_logical_plan.rs,431,1,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/README.md,20,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/empty-projection-optimized.bin,,,true
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/empty-projection-optimized.json,1,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/empty-projection-physical.bin,,,true
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/empty-projection-physical.json,1,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/empty-projection-raw.bin,,,true
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/empty-projection-raw.json,1,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/empty-projection.sql,8,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/two-readers-optimized.bin,,,true
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/two-readers-optimized.json,1,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/two-readers-physical.bin,,,true
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/two-readers-physical.json,1,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/two-readers-raw.bin,,,true
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/two-readers-raw.json,1,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/proto/tests/testdata/apache-materialized-cte/two-readers.sql,8,0,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/substrait/tests/cases/asof.rs,500,0,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/substrait/tests/cases/mod.rs,2,0,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/substrait/tests/cases/roundtrip_logical_plan.rs,458,37,false
+Tests and fixtures,SQL and plan round trips,added,datafusion/substrait/tests/cases/scopes.rs,342,0,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/substrait/tests/cases/serialize.rs,52,9,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/core/tests/sql/unparser.rs,3045,4,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/sql/tests/cases/plan_to_sql.rs,381,8,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/sql/tests/common/mod.rs,8,0,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/sql/tests/sql_integration.rs,14,2,false
+Tests and fixtures,ASOF interval tests,added,datafusion/physical-plan/src/joins/asof_join/tests/interval.rs,741,0,false
+Tests and fixtures,DataFrame tests,modified,datafusion/core/tests/dataframe/mod.rs,11,61,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,modified,benchmarks/README.md,47,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,modified,benchmarks/sql_benchmarks/asof_join/asof_join.suite,5,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q12.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q13.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q14.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q15.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q16.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q17.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q18.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/benchmarks/q19.benchmark,8,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/init/load_lateral.sql,18,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/lateral.benchmark.template,23,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q12.csv,2,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q13.csv,2,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q14.csv,2,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q15.csv,2,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q16.csv,2,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q17.csv,2,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q18.csv,2,0,false
+"Benchmarks, docs and build files",ASOF benchmarks and fixtures,added,benchmarks/sql_benchmarks/asof_join/results/q19.csv,2,0,false
+"Benchmarks, docs and build files",Documentation,modified,docs/source/library-user-guide/upgrading/index.md,135,0,false
+"Benchmarks, docs and build files",Documentation,modified,docs/source/user-guide/configs.md,1,0,false
+"Benchmarks, docs and build files",Documentation,modified,docs/source/user-guide/sql/index.rst,1,0,false
+"Benchmarks, docs and build files",Documentation,modified,docs/source/user-guide/sql/select.md,283,7,false
+"Benchmarks, docs and build files",Documentation,modified,docs/source/user-guide/sql/subqueries.md,327,3,false
+"Benchmarks, docs and build files",Documentation,added,docs/source/user-guide/sql/top-down-decorrelation.md,365,0,false
+"Benchmarks, docs and build files",Generated Protobuf code,modified,datafusion/proto-models/src/generated/pbjson.rs,2432,0,false
+"Benchmarks, docs and build files",Generated Protobuf code,modified,datafusion/proto-models/src/generated/prost.rs,301,4,false
+"Benchmarks, docs and build files",Cargo manifests and lockfile,modified,Cargo.lock,4,0,false
+"Benchmarks, docs and build files",Cargo manifests and lockfile,modified,datafusion/expr/Cargo.toml,1,0,false
+"Benchmarks, docs and build files",Cargo manifests and lockfile,modified,datafusion/functions-table/Cargo.toml,3,0,false

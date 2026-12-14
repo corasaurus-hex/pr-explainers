@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f7f8f4">
   <title>Top-down decorrelation in DataFusion</title>
   <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=11">
+  <link rel="stylesheet" href="001_neumann_subquery_correlation/site.css?v=12">
   <script src="001_neumann_subquery_correlation/diagrams.js?v=9" defer></script>
   <script src="001_neumann_subquery_correlation/walkthrough.js?v=11" defer></script>
 </head>
@@ -17,7 +17,7 @@
   <div class="wrap top-inner">
     <a class="brand" href="../../index.html"><span class="brand-mark" aria-hidden="true">⋈</span> PR Explainers</a>
     <nav aria-label="Page">
-      <a href="#concepts">Background</a><a href="#inventory">Changes</a><a href="#verification">Verification</a>
+      <a href="#concepts">Background</a><a href="#breakdown">Changes</a><a href="#verification">Verification</a>
     </nav>
     <a class="snapshot" href="https://github.com/corasaurus-hex/datafusion/compare/1b458bb8325408a72d2ef6f757a35dd0b8954d3e...f5733898abd6abf9ace0cbaeae5470699d3cd6e0">Snapshot diff ↗</a>
   </div>
@@ -70,6 +70,7 @@
 <option value="archive">32 · Issue archive</option>
 <option value="evidence">33 · Runs and limits</option>
 <option value="sources">34 · Sources</option>
+<option value="breakdown">35 · Change breakdown</option>
 </optgroup></select></div>
 </header>
 <main id="main">
@@ -133,9 +134,10 @@ WHERE EXISTS (
 <a href="#verification"><span>31</span>Verification index</a>
 <a href="#archive"><span>32</span>Issue archive</a>
 <a href="#evidence"><span>33</span>Runs and limits</a>
-<a href="#sources"><span>34</span>Sources</a></nav></aside>
+<a href="#sources"><span>34</span>Sources</a>
+<a href="#breakdown"><span>35</span>Change breakdown</a></nav></aside>
     <article><section id="first-query">
-<div class="eyebrow">Start with SQL · 01 / 34</div>
+<div class="eyebrow">Start with SQL · 01 / 35</div>
 <h2>Did this customer place an order?</h2>
 <p>We want a list of customers who bought something. Start with two customers and one order. In this tiny example, we can identify each customer by name.</p>
 <div class="paired">
@@ -566,7 +568,7 @@ SELECT name FROM customers CROSS JOIN orders ORDER BY name;</code></pre>
 </section>
 
 <section id="more-queries">
-<div class="eyebrow">Start with SQL · 02 / 34</div>
+<div class="eyebrow">Start with SQL · 02 / 35</div>
 <h2>What does the outer query need back?</h2>
 <p>Give Ada two orders worth 10 and 30. Add a third customer, Cy, who spent 20. Ben still hasn't ordered. Follow Ben through the examples. Sometimes he disappears, sometimes he gets a zero, and sometimes he gets no value at all.</p>
 <div class="paired">
@@ -1677,7 +1679,7 @@ ORDER BY name;</code></pre>
 </section>
 
 <section id="background">
-<div class="eyebrow">Get oriented · 03 / 34</div>
+<div class="eyebrow">Get oriented · 03 / 35</div>
 <h2>What problem does DataFusion have to solve?</h2>
 <p>DataFusion is a query engine. Give it SQL and it chooses a sequence of operations to produce your answer. In the <a href="#first-query">first example</a>, a single semi join found all the customers who had ordered.</p>
 <p>How far can we take that idea? A subquery might supply a list of prices, a single number or a table with several rows. The operation that uses the answer determines which details matter.</p>
@@ -1699,6 +1701,7 @@ ORDER BY name;</code></pre>
        <a href="#asof-boundary">Try ASOF JOIN LATERAL <span>Change a limit and see why an older observation can win.</span></a>
        <a href="#asof-interval">Change both limits <span>Keep the time fixed and see which readings qualify.</span></a>
        <a href="#sql-output">Check a field name <span>Trace two columns named mark through a reconstructed query.</span></a>
+       <a href="#breakdown">Change breakdown <span>See how much of the diff implements the rewrite, tests it or carries plans between systems.</span></a>
        <a href="#inventory">Change inventory <span>Browse all 219 files by the operation they support.</span></a>
        <a href="#verification">Verification index <span>Find tests, issue replays, measured results and limits.</span></a>
     </nav>
@@ -1707,7 +1710,7 @@ ORDER BY name;</code></pre>
 </section>
 
 <section id="engine">
-<div class="eyebrow">Get oriented · 04 / 34</div>
+<div class="eyebrow">Get oriented · 04 / 35</div>
 <h2>What happens between SQL and rows?</h2>
 <p>A <strong>table</strong> has named columns and a collection of rows. A column describes one kind of value. A row holds one occurrence of those values. Two rows can have identical values and still count as two rows.</p>
 <p>SQL tells DataFusion which rows to read, what to do with them and what to return. DataFusion turns those instructions into a <strong>plan</strong>, a tree of operations. Each operation in the tree is an <strong>operator</strong>.</p>
@@ -1731,7 +1734,7 @@ ORDER BY name;</code></pre>
 </section>
 
 <section id="walkthrough">
-<div class="eyebrow">Follow the rows · 05 / 34</div>
+<div class="eyebrow">Follow the rows · 05 / 35</div>
 <h2>How many different amounts match each order?</h2>
 <p>For the rest of the walkthrough, switch to two different tables. Each order can have several items. <strong>Orders</strong> tells us which rows need answers. <strong>Items</strong> contains the amounts we'll count.</p>
 <p>Every order has an identifier called <code>id</code>. A separate column called <code>k</code> tells us which items to consider. We'll call it a <strong>key</strong> because we use it to match rows. It doesn't have to be unique. Two orders are allowed to ask about the same key.</p>
@@ -1891,7 +1894,7 @@ FROM orders o JOIN (
 </section>
 
 <section id="domain">
-<div class="eyebrow">Follow the rows · 06 / 34</div>
+<div class="eyebrow">Follow the rows · 06 / 35</div>
 <h2>How do two orders share a count?</h2>
 <p>A <strong>binding</strong> assigns values to the outer references in a subquery. Orders A and B supply the same binding. Both give <code>o.k</code> the value 7.</p>
 <p>We can write those values as a <strong>tuple</strong>, an ordered list. Here the tuple contains just the key. If the filter also used the order date, the tuple would contain both the key and the date.</p>
@@ -2113,7 +2116,7 @@ ORDER BY o.id;</code></pre>
 </section>
 
 <section id="today">
-<div class="eyebrow">Follow the rows · 07 / 34</div>
+<div class="eyebrow">Follow the rows · 07 / 35</div>
 <h2>What can DataFusion already rewrite?</h2>
 <p>At the <a href="https://github.com/apache/datafusion/blob/1b458bb8325408a72d2ef6f757a35dd0b8954d3e/datafusion/optimizer/src/optimizer.rs#L310-L327">Apache revision this branch starts from</a>, DataFusion has three optimizer rules for subqueries. They're organized around what the enclosing query does with the inner result.</p>
 <p>A <strong>predicate</strong> is a condition. <code>WHERE EXISTS</code> uses a subquery as a condition. A <strong>scalar</strong> is a single value, like the count we put in the output. A <strong>lateral</strong> subquery appears alongside another input in <code>FROM</code>. It can read that input and contribute any number of rows.</p>
@@ -2280,7 +2283,7 @@ GROUP BY o.id ORDER BY o.id;</code></pre>
 </section>
 
 <section id="design">
-<div class="eyebrow">Understand the rewrite · 08 / 34</div>
+<div class="eyebrow">Understand the rewrite · 08 / 35</div>
 <h2>How does the paper turn a loop into a plan?</h2>
 <p>The useful move in Neumann and Kemper's <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2015.pdf">2015 paper</a> is to give the loop a name in the language of query plans. A <strong>dependent join</strong> pairs an outer row with the rows of an inner query evaluated using that outer row's values.</p>
 <p>An ordinary join can read either input independently. In a <strong>dependent join</strong>, the right input uses values supplied by the left. In our counting query, the right input reads Items and compares <code>i.k</code> with <code>o.k</code> from Orders.</p>
@@ -2324,7 +2327,7 @@ Replacement
 </section>
 
 <section id="nested">
-<div class="eyebrow">Understand the rewrite · 09 / 34</div>
+<div class="eyebrow">Understand the rewrite · 09 / 35</div>
 <h2>Which query supplies each outer reference?</h2>
 <p>Three tables participate. The two order keys are 1 and 2. The item keys are 10 and 20. The Allowed table contains one permitted pair, order 1 with item 10. We want orders that have at least one permitted item.</p>
 <p>Read the innermost <code>WHERE</code> first. It needs the order key from its grandparent and the item key from its parent. Both columns are called <code>k</code>.</p>
@@ -2425,7 +2428,7 @@ WHERE EXISTS (
 </section>
 
 <section id="ownership">
-<div class="eyebrow">Understand the rewrite · 10 / 34</div>
+<div class="eyebrow">Understand the rewrite · 10 / 35</div>
 <h2>Which query block computes COUNT?</h2>
 <p>A <strong>query block</strong> is the part of a statement associated with one <code>SELECT</code>. To find out which block computes an aggregate, look at the columns the aggregate uses. A <code>COUNT</code> written inside a subquery can count rows of the outer query.</p>
 <h3>Example · Count outer values</h3>
@@ -2702,7 +2705,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="analysis">
-<div class="eyebrow">Understand the rewrite · 11 / 34</div>
+<div class="eyebrow">Understand the rewrite · 11 / 35</div>
 <h2>How does the analyzer decide what to rewrite?</h2>
 <p>The analyzer gets a typed plan containing subqueries in several places. A projection can use a scalar, a filter can ask for existence, and a join condition can depend on both input rows. A single query can do all three.</p>
 <p>The surrounding expression matters too. A subquery can appear inside a comparison inside a conditional. The index records the path through those expressions so the rewrite can put the answer back at the same point of use.</p>
@@ -2754,7 +2757,7 @@ ORDER BY o.k;</code></pre>
 </section>
 
 <section id="traversal">
-<div class="eyebrow">Understand the rewrite · 12 / 34</div>
+<div class="eyebrow">Understand the rewrite · 12 / 35</div>
 <h2>Follow the count through the Rust code</h2>
 <p>Here's the transformation the counting query actually takes. We'll use <code>d.k</code> for the private column holding one of the three keys. The implementation generates longer names so these columns don't collide with names in the SQL.</p>
 <h3>1. Keep the orders and make a second table of keys</h3>
@@ -2848,7 +2851,7 @@ After attaching D and rewriting the reference
 </section>
 
 <section id="choices">
-<div class="eyebrow">Understand the rewrite · 13 / 34</div>
+<div class="eyebrow">Understand the rewrite · 13 / 35</div>
 <h2>When can an item stand in for the outer key?</h2>
 <p>Saving two tables has a cost. The engine spends memory on the saved rows, reads them again and may write temporary data to disk. The paper offers a way to avoid that work when an inner column already tells us the binding.</p>
 <h3>The equality has to prove something</h3>
@@ -2990,7 +2993,7 @@ LEFT SEMI JOIN (VALUES ('red', 'red'), ('blue', 'green'), ('blue', NULL)) i(a, b
 </section>
 
 <section id="joins">
-<div class="eyebrow">Compare SQL operations · 14 / 34</div>
+<div class="eyebrow">Compare SQL operations · 14 / 35</div>
 <h2>What if the inner query returns a table?</h2>
 <p><code>LATERAL</code> lets a query on the right side of a join use a value from the left. For each left row, think of the right side as a little table made just for that row. It can contain no rows, one row or many.</p>
 <p><code>CROSS JOIN LATERAL</code> returns every pair made this way. When the little table is empty, there are no pairs. <code>LEFT JOIN LATERAL</code> also preserves a left row that found no partner by filling in NULLs. Its <code>ON</code> condition decides which pairs qualify before that padding happens.</p>
@@ -3067,7 +3070,7 @@ WHERE i.amount = 20 ORDER BY o.k;</code></pre>
 </section>
 
 <section id="contracts">
-<div class="eyebrow">Compare SQL operations · 15 / 34</div>
+<div class="eyebrow">Compare SQL operations · 15 / 35</div>
 <h2>When does an empty input produce a row?</h2>
 <p>Separate two questions. How many rows come out of the inner query? What value does each row hold? A query can return one row whose value is NULL. It can also return no row at all.</p>
 <h3>Example · COUNT and SUM over the same input</h3>
@@ -3200,7 +3203,7 @@ LEFT JOIN (
 </section>
 
 <section id="rollup">
-<div class="eyebrow">Compare SQL operations · 16 / 34</div>
+<div class="eyebrow">Compare SQL operations · 16 / 35</div>
 <h2>How can a total survive without a detail row?</h2>
 <p>A <strong>grouping set</strong> specifies which columns define a group. SQL lets a single query request several groupings of the same rows. The empty set <code>()</code> groups the entire input together, so it requests a grand total even when the input is empty.</p>
 <p><code>ROLLUP(i.k)</code> asks for two groupings. One produces a detail row for each item key. The other produces one total over all the qualifying items.</p>
@@ -3353,7 +3356,7 @@ ORDER BY o.k, s.is_total;</code></pre>
 </section>
 
 <section id="membership-sql">
-<div class="eyebrow">Compare SQL operations · 17 / 34</div>
+<div class="eyebrow">Compare SQL operations · 17 / 35</div>
 <h2>Why does a missing match sometimes mean UNKNOWN?</h2>
 <p><code>IN</code> compares a value with candidates. We'll call the value we're looking for the <strong>probe</strong>. The key <code>k</code> chooses which candidates belong to the current question. A separate field <code>v</code> holds the value we compare.</p>
 <p>SQL comparisons have three possible results. TRUE and FALSE are conclusive. UNKNOWN means the available values don't tell us. SQL displays an unknown Boolean result as NULL.</p>
@@ -3600,7 +3603,7 @@ ORDER BY x.id;</code></pre>
 </section>
 
 <section id="sets">
-<div class="eyebrow">Compare SQL operations · 18 / 34</div>
+<div class="eyebrow">Compare SQL operations · 18 / 35</div>
 <h2>How do you subtract one copy of a row?</h2>
 <p><code>UNION ALL</code> puts the rows of two queries together. <code>INTERSECT</code> keeps values found in both. <code>EXCEPT</code> keeps values from the left that are absent on the right. Without <code>ALL</code> these set operations return distinct rows. With <code>ALL</code> the number of copies becomes part of the calculation.</p>
 <h3>Example · Cancel two fives</h3>
@@ -3847,7 +3850,7 @@ ASOF JOIN LATERAL (
 </section>
 
 <section id="order-sql">
-<div class="eyebrow">Compare SQL operations · 19 / 34</div>
+<div class="eyebrow">Compare SQL operations · 19 / 35</div>
 <h2>Where does row number 1 begin again?</h2>
 <p><code>ORDER BY</code> arranges rows, <code>OFFSET</code> skips some rows at the start, and <code>LIMIT</code> caps how many rows to keep. When they appear inside a correlated subquery, the starting point belongs to each invocation.</p>
 <h3>Example · The highest amount for each key</h3>
@@ -4193,7 +4196,7 @@ LEFT JOIN LATERAL (
 </section>
 
 <section id="pairs">
-<div class="eyebrow">Compare SQL operations · 20 / 34</div>
+<div class="eyebrow">Compare SQL operations · 20 / 35</div>
 <h2>Which pair of rows actually matched?</h2>
 <p>Start with <a href="#asof-example">ASOF inside a lateral query</a> or <a href="#asof-boundary">ASOF JOIN LATERAL</a> to follow a nearest-match search. The full join below has to keep every matching pair.</p>
 <p>Some subqueries live inside a join's <code>ON</code> condition. They can see both candidate rows at once. The engine has to decide which pairs match before it knows which rows need padding.</p>
@@ -5437,7 +5440,7 @@ ASOF JOIN LATERAL (
 </section>
 
 <section id="sharing">
-<div class="eyebrow">Compare SQL operations · 21 / 34</div>
+<div class="eyebrow">Compare SQL operations · 21 / 35</div>
 <h2>When should two readers see the same rows?</h2>
 <p>A CTE gives a query a name. <code>AS MATERIALIZED</code> asks for a saved result. Inside a correlated query, the definition can depend on the current outer value. The word "same" needs a scope.</p>
 <h3>Example · Two readers and one definition</h3>
@@ -5604,7 +5607,7 @@ ORDER BY o.id;</code></pre>
 </section>
 
 <section id="recursion">
-<div class="eyebrow">Compare SQL operations · 22 / 34</div>
+<div class="eyebrow">Compare SQL operations · 22 / 35</div>
 <h2>Which keys are still running?</h2>
 <p>A <strong>recursive CTE</strong> starts with a query called the seed. A second query runs on the rows the last step produced. Those rows are the <strong>working table</strong>. If an iteration produces no rows, the repetition ends.</p>
 <p>In a correlated recursion each binding can finish at a different time. The original domain tells us who started. It cannot tell us who remains active.</p>
@@ -5752,7 +5755,7 @@ ORDER BY o.id, s.n;</code></pre>
 </section>
 
 <section id="functions">
-<div class="eyebrow">Compare SQL operations · 23 / 34</div>
+<div class="eyebrow">Compare SQL operations · 23 / 35</div>
 <h2>What if one input row generates several more?</h2>
 <p>A <strong>table function</strong> takes arguments and returns rows. <code>UNNEST</code> turns a list into rows. <code>generate_series</code> creates a sequence that can include its end point. <code>range</code> stops before its end point. When an argument is a column, each outer row can request a different expansion.</p>
 <h3>Example · Keep the original position of 7</h3>
@@ -6039,7 +6042,7 @@ ORDER BY o.id, s.ordinal;</code></pre>
 </section>
 
 <section id="scalar">
-<div class="eyebrow">Follow execution · 24 / 34</div>
+<div class="eyebrow">Follow execution · 24 / 35</div>
 <h2>How many rows fit in a scalar?</h2>
 <p><strong>Cardinality</strong> means the number of rows. In a place where SQL expects one value, the inner query has a cardinality rule. Zero rows produce NULL. One row supplies its value, which may itself be NULL. A second row makes the scalar invalid.</p>
 <h3>Example · No row versus a row containing NULL</h3>
@@ -6297,7 +6300,7 @@ Error during planning: Correlated scalar subquery must be aggregated to return a
 </section>
 
 <section id="execution">
-<div class="eyebrow">Follow execution · 25 / 34</div>
+<div class="eyebrow">Follow execution · 25 / 35</div>
 <h2>When is the engine allowed to ask?</h2>
 <p>A <code>CASE</code> expression tries its conditions in order. It uses the result of the first condition that is TRUE. If none succeeds, it uses <code>ELSE</code> or returns NULL when there is no <code>ELSE</code>.</p>
 <p>A <strong>guard</strong> is the condition controlling whether a particular expression is needed. <strong>Demand</strong> means the rows that actually request that expression and how much of its input is needed to answer them.</p>
@@ -6576,7 +6579,7 @@ Arrow error: Cast error: Cannot cast string 'bad' to value of Int64 type</code><
 </section>
 
 <section id="runtime">
-<div class="eyebrow">Follow execution · 26 / 34</div>
+<div class="eyebrow">Follow execution · 26 / 35</div>
 <h2>How much work can execution share?</h2>
 <p>Imagine a batch of orders reaching the same conditional scalar. One batch might ask about one distinct key. Another might ask about hundreds. The planner doesn't know the outcome of every condition in advance.</p>
 <h3>One requested key</h3>
@@ -6608,7 +6611,7 @@ Arrow error: Cast error: Cannot cast string 'bad' to value of Int64 type</code><
 </section>
 
 <section id="transport">
-<div class="eyebrow">Follow execution · 27 / 34</div>
+<div class="eyebrow">Follow execution · 27 / 35</div>
 <h2>Can another reader reconstruct the same query?</h2>
 <p>A plan can leave the process that created it. <strong>Serialization</strong> means encoding it for storage or transfer. <strong>Decoding</strong> rebuilds the plan. A <strong>round trip</strong> checks what survives both operations. The branch has three different destinations to consider.</p>
 <h3>SQL · Keep the function and its arguments</h3>
@@ -7057,7 +7060,7 @@ WHERE EXISTS (SELECT 1 FROM foo(1) a WHERE a.k = o.k)
 </section>
 
 <section id="concepts">
-<div class="eyebrow">Review the branch · 28 / 34</div>
+<div class="eyebrow">Review the branch · 28 / 35</div>
 <h2>Where do the terms and ideas come from?</h2>
 <p>This is a reference for the rest of the guide. You can <a href="#first-query">go straight to the first worked query</a> and come back here whenever a term is unfamiliar.</p>
 <h3>Four layers of background</h3>
@@ -7106,8 +7109,9 @@ WHERE EXISTS (SELECT 1 FROM foo(1) a WHERE a.k = o.k)
 </section>
 
 <section id="review">
-<div class="eyebrow">Review the branch · 29 / 34</div>
+<div class="eyebrow">Review the branch · 29 / 35</div>
 <h2>How to compare the design with the code</h2>
+<p>For an overview of the diff, start with the <a href="#breakdown">change breakdown</a>.</p>
 <p>Pick a behavior you want to verify. Start with its observable result. Then check the operation that could change it and the test that would expose the mistake. The <a href="#inventory">change inventory</a> covers every file, including generated code and fixtures.</p>
 <h3>Route 1 · Follow a binding</h3>
 <p>In the <a href="#nested">three-level query</a>, locate both columns called <code>k</code>. Follow the outer reference through SQL name resolution, <code>BindingIndex</code> and the child's <code>OutputMap</code>. Check the final projection for private fields and compare the resulting schema.</p>
@@ -7127,9 +7131,9 @@ WHERE EXISTS (SELECT 1 FROM foo(1) a WHERE a.k = o.k)
 </section>
 
 <section id="inventory">
-<div class="eyebrow">Review the branch · 30 / 34</div>
+<div class="eyebrow">Review the branch · 30 / 35</div>
 <h2>What changed in all 219 files?</h2>
-<p>The comparison from <a href="https://github.com/apache/datafusion/commit/1b458bb8325408a72d2ef6f757a35dd0b8954d3e">Apache 1b458bb83</a> to <a href="https://github.com/corasaurus-hex/datafusion/commit/f5733898abd6abf9ace0cbaeae5470699d3cd6e0">f5733898a</a> contains 48,144 added lines and 2,525 deleted lines. Those totals include generated code, tests, documentation and compatibility fixtures.</p>
+<p>The comparison from <a href="https://github.com/apache/datafusion/commit/1b458bb8325408a72d2ef6f757a35dd0b8954d3e">Apache 1b458bb83</a> to <a href="https://github.com/corasaurus-hex/datafusion/commit/f5733898abd6abf9ace0cbaeae5470699d3cd6e0">f5733898a</a> contains 48,144 added lines and 2,525 deleted lines. The <a href="#breakdown">breakdown by type</a> separates implementation, tests, generated code and other files.</p>
 <p>Each file has one primary home below. Cross-references under <strong>Review against</strong> point to related checks and can repeat. Expand a group for the change, exact source files and a route back to the explanation. Paths starting with a crate name are relative to the repository's <code>datafusion/</code> directory.</p>
 <div class="finder"><label hidden>Search operations, files and checks<input type="search" placeholder="Try frontier, protobuf, ASOF or spill" autocomplete="off"></label>
 <output aria-live="polite"></output><div class="records">
@@ -7392,7 +7396,7 @@ WHERE EXISTS (SELECT 1 FROM foo(1) a WHERE a.k = o.k)
 </section>
 
 <section id="verification">
-<div class="eyebrow">Review the branch · 31 / 34</div>
+<div class="eyebrow">Review the branch · 31 / 35</div>
 <h2>How do we know a rewrite is right?</h2>
 <p>Several tests can pass for different reasons. A result can be correct because the old optimizer answered the query. A plan can look right and still give the wrong value. A second execution can fail after the first one passed. Each check below addresses a different question.</p>
 <h3>Compare with a direct interpretation</h3>
@@ -7838,7 +7842,7 @@ WHERE EXISTS (SELECT 1 FROM foo(1) a WHERE a.k = o.k)
 </section>
 
 <section id="archive">
-<div class="eyebrow">Review the branch · 32 / 34</div>
+<div class="eyebrow">Review the branch · 32 / 35</div>
 <h2>Which historical failures did the branch replay?</h2>
 <p>The recorded replay contains <strong>127 result comparisons and three plan checks from 24 issue threads</strong>. Some are small variations or controls. The issue number links to the discussion. Each case name links directly to the checked-in SQL and its expected output.</p>
 <p><strong>Match</strong> means the observed result agreed with the archived expectation. <strong>Different rows</strong> means it ran and disagreed. <strong>Query error</strong> means the query failed. <strong>Explained</strong> means the engine produced a plan. It says nothing about what running that plan would return.</p>
@@ -8030,7 +8034,7 @@ WHERE EXISTS (SELECT 1 FROM foo(1) a WHERE a.k = o.k)
 </section>
 
 <section id="evidence">
-<div class="eyebrow">Review the branch · 33 / 34</div>
+<div class="eyebrow">Review the branch · 33 / 35</div>
 <h2>What was run, and what can we reproduce?</h2>
 <h3>Run the worked examples</h3>
 <p>Build a DataFusion SQL session from <a href="https://github.com/corasaurus-hex/datafusion/commit/f5733898abd6abf9ace0cbaeae5470699d3cd6e0">the reviewed commit</a>. The optimizer setting <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/common/src/config.rs#L1637-L1640">defaults to false</a>. These statements change the current session. The PostgreSQL dialect enables syntax such as <code>AS MATERIALIZED</code>.</p>
@@ -8104,7 +8108,7 @@ cargo test --profile ci --test sqllogictests -- decorrelation_issues.slt</code><
 </section>
 
 <section id="sources">
-<div class="eyebrow">Review the branch · 34 / 34</div>
+<div class="eyebrow">Review the branch · 34 / 35</div>
 <h2>Read the original arguments</h2>
 <p>Start with the dependent join and the duplicate-free domain. Then compare the top-down traversal with the paper's proof. The code links throughout this guide pin the exact revision. The branch comparison can move.</p>
 <ul class="reading-list">
@@ -8113,6 +8117,96 @@ cargo test --profile ci --test sqllogictests -- decorrelation_issues.slt</code><
           <li><strong>DuckDB and Calcite.</strong> DuckDB's 2025 change translates nested subqueries to logical operators before a single decorrelation pass. Calcite recommends lowering subqueries to forms such as a mark correlate first. This branch records the dependencies in a separate index over DataFusion's plan. <a href="https://github.com/duckdb/duckdb/pull/17294">DuckDB #17294</a> · <a href="https://calcite.apache.org/javadocAggregate/org/apache/calcite/sql2rel/TopDownGeneralDecorrelator.html">Calcite API</a>.</li>
           <li><strong>DataFusion.</strong> The design discussion supplies context and the wrong-result issues supply test cases. The source links pin the experiment to <code>f5733898a</code>. The header compares that snapshot with the Apache base. Earlier revisions are labeled where the measurements or compatibility checks use them. <a href="https://github.com/apache/datafusion/issues/5492">Framework discussion</a> · <a href="https://github.com/apache/datafusion/issues/26672">Wrong-result tracker</a> · <a href="https://github.com/corasaurus-hex/datafusion/compare/1b458bb8325408a72d2ef6f757a35dd0b8954d3e...f5733898abd6abf9ace0cbaeae5470699d3cd6e0">Branch compare</a>.</li>
         </ul>
+<a class="continue" href="#breakdown">Next · Change breakdown →</a>
+</section>
+
+<section id="breakdown">
+<div class="eyebrow">Review the branch · 35 / 35</div>
+<h2>Why did 219 files change?</h2>
+<p>The new optimizer pass spans <strong>13 files</strong> and 7,648 of the 48,144 added lines. Dedicated tests and fixtures account for <strong>43.5%</strong> of all additions.</p>
+<p>The <a href="https://github.com/corasaurus-hex/datafusion/compare/1b458bb8325408a72d2ef6f757a35dd0b8954d3e...f5733898abd6abf9ace0cbaeae5470699d3cd6e0">snapshot diff</a> adds 83 files and edits 136. It touches 21 workspace packages, including the benchmarks.</p>
+<p>Choose an area to see the breakdown. The last two columns count lines. Each bar shows the row’s share of its column total.</p>
+<div class="sample diff-counts"><table>
+<caption class="visually-hidden">All changes by area</caption>
+<thead><tr><th scope="col">Area</th><th scope="col">Files</th><th scope="col">Added</th><th scope="col">Removed</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="#where-plans-change">Planning and execution</a></th><td>80<meter aria-hidden="true" value="80" max="219"></meter></td><td>17,030<meter aria-hidden="true" value="17030" max="48144"></meter></td><td>1,209<meter aria-hidden="true" value="1209" max="2525"></meter></td></tr>
+<tr><th scope="row"><a href="#where-plans-travel">SQL and plan formats</a></th><td>45<meter aria-hidden="true" value="45" max="219"></meter></td><td>6,160<meter aria-hidden="true" value="6160" max="48144"></meter></td><td>1,094<meter aria-hidden="true" value="1094" max="2525"></meter></td></tr>
+<tr><th scope="row"><a href="#where-tests-live">Tests and fixtures</a></th><td>63<meter aria-hidden="true" value="63" max="219"></meter></td><td>20,928<meter aria-hidden="true" value="20928" max="48144"></meter></td><td>208<meter aria-hidden="true" value="208" max="2525"></meter></td></tr>
+<tr><th scope="row"><a href="#where-support-lives">Benchmarks, docs and build files</a></th><td>31<meter aria-hidden="true" value="31" max="219"></meter></td><td>4,026<meter aria-hidden="true" value="4026" max="48144"></meter></td><td>14<meter aria-hidden="true" value="14" max="2525"></meter></td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Whole branch</th><td>219</td><td>48,144</td><td>2,525</td></tr></tfoot>
+</table></div>
+<p class="source-links"><a download href="001_neumann_subquery_correlation/changes.csv">Download per-file counts (CSV)</a> · <a href="#inventory">Find a file and its related tests</a></p>
+<p><strong>Reviewing the implementation?</strong> The first two groups cover 125 files with 23,190 additions and 2,303 deletions. That includes tests written inside the Rust source files.</p>
+<p>Each file counts once, by its main purpose. Git includes the six binary fixtures in the file count and omits them from the line totals.</p>
+<h3 id="where-plans-change">Planning and execution</h3>
+<p>In the <a href="#first-query">first example</a>, the SQL planner works out which query supplies <code>customers.name</code>. The optimizer can then turn “Did this customer order?” into a semi join. When the engine runs that join, it returns Ada’s customer row just once, even if she placed ten orders.</p>
+<div class="sample diff-counts"><table>
+<caption class="visually-hidden">Planning and execution by change type</caption>
+<thead><tr><th scope="col">Change</th><th scope="col">Files</th><th scope="col">Added</th><th scope="col">Removed</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="#analysis">Top-down decorrelation</a></th><td>13</td><td>7,648</td><td>0</td></tr>
+<tr><th scope="row"><a href="#nested">SQL name resolution and planning</a></th><td>12</td><td>1,192</td><td>259</td></tr>
+<tr><th scope="row"><a href="#traversal">Logical plans and expressions</a></th><td>15</td><td>1,882</td><td>259</td></tr>
+<tr><th scope="row"><a href="#today">Configuration and optimizer integration</a></th><td>19</td><td>669</td><td>273</td></tr>
+<tr><th scope="row"><a href="#functions">Table functions and providers</a></th><td>12</td><td>1,492</td><td>24</td></tr>
+<tr><th scope="row"><a href="#execution">Physical planning and execution</a></th><td>8</td><td>2,282</td><td>128</td></tr>
+<tr><th scope="row"><a href="#asof-boundary">ASOF join execution</a></th><td>1</td><td>1,865</td><td>266</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Subtotal</th><td>80</td><td>17,030</td><td>1,209</td></tr></tfoot>
+</table></div>
+<p><strong>What changes with the option off?</strong> DataFusion skips the new pass, but both paths use the revised name resolution and some of the same optimizer rules. To check those changes, <a href="#review">compare the fork with the Apache base</a>.</p>
+<h3 id="where-plans-travel">SQL and plan formats</h3>
+<p>Suppose two inputs both have a field named <code>v</code>. Writing just the name leaves the next reader guessing which <code>v</code> to use.</p>
+<p>The unparser turns a plan back into SQL. Protobuf and Substrait let another reader reconstruct the plan. All three have to preserve <a href="#wire-scope">which input supplied the field</a>.</p>
+<div class="sample diff-counts"><table>
+<caption class="visually-hidden">SQL and plan formats by change type</caption>
+<thead><tr><th scope="col">Change</th><th scope="col">Files</th><th scope="col">Added</th><th scope="col">Removed</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="#sql-output">SQL unparser</a></th><td>9</td><td>3,413</td><td>811</td></tr>
+<tr><th scope="row"><a href="#asof-api">Protobuf schema and codecs</a></th><td>7</td><td>715</td><td>152</td></tr>
+<tr><th scope="row"><a href="#wire-scope">Substrait readers and writers</a></th><td>29</td><td>2,032</td><td>131</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Subtotal</th><td>45</td><td>6,160</td><td>1,094</td></tr></tfoot>
+</table></div>
+<p>Substrait accounts for 29 files because the code for reading and writing plans is split by operation. A single outer reference needs both a <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/substrait/src/logical_plan/producer/expr/field_reference.rs">writer</a> and a <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/substrait/src/logical_plan/consumer/expr/field_reference.rs">reader</a>.</p>
+<h3 id="where-tests-live">Tests and fixtures</h3>
+<p>For the queries it models, the <a href="#verification">reference evaluator</a> answers the inner question one outer row at a time. The tests compare its answer with DataFusion’s, including duplicate rows and expected errors. Other tests <a href="#archive">replay reported bugs</a> or check that a plan still means the same thing after a round trip.</p>
+<div class="sample diff-counts"><table>
+<caption class="visually-hidden">Tests and fixtures by change type</caption>
+<thead><tr><th scope="col">Change</th><th scope="col">Files</th><th scope="col">Added</th><th scope="col">Removed</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="#verification">Decorrelation tests and reference evaluator</a></th><td>13</td><td>8,889</td><td>0</td></tr>
+<tr><th scope="row"><a href="#archive">SQL tests and issue replays</a></th><td>18</td><td>5,109</td><td>83</td></tr>
+<tr><th scope="row"><a href="#transport">SQL and plan round trips</a></th><td>30</td><td>6,178</td><td>64</td></tr>
+<tr><th scope="row"><a href="#asof-interval">ASOF interval tests</a></th><td>1</td><td>741</td><td>0</td></tr>
+<tr><th scope="row">DataFrame tests</th><td>1</td><td>11</td><td>61</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Subtotal</th><td>63</td><td>20,928</td><td>208</td></tr></tfoot>
+</table></div>
+<h3 id="where-support-lives">Benchmarks, docs and build files</h3>
+<p>The 20 ASOF benchmark files add 173 lines between them. The single <a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/physical-plan/src/joins/asof_join.rs">ASOF execution file</a> above adds 1,865. It has to find the nearest observation that meets <em>all</em> of the current row’s conditions.</p>
+<div class="sample diff-counts"><table>
+<caption class="visually-hidden">Benchmarks, docs and build files by change type</caption>
+<thead><tr><th scope="col">Change</th><th scope="col">Files</th><th scope="col">Added</th><th scope="col">Removed</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="#asof-benchmarks">ASOF benchmarks and fixtures</a></th><td>20</td><td>173</td><td>0</td></tr>
+<tr><th scope="row">Documentation</th><td>6</td><td>1,112</td><td>10</td></tr>
+<tr><th scope="row">Generated Protobuf code</th><td>2</td><td>2,733</td><td>4</td></tr>
+<tr><th scope="row">Cargo manifests and lockfile</th><td>3</td><td>8</td><td>0</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Subtotal</th><td>31</td><td>4,026</td><td>14</td></tr></tfoot>
+</table></div>
+<h3>Where to start in the code</h3>
+<p>Start with four of the 13 files in the new optimizer pass. Follow the <a href="#traversal">count example</a> through the first three. For the fourth, switch to the <a href="#execution">conditional query</a>.</p>
+<ol class="reading-list">
+<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation.rs#L86-L112"><code>top_down_decorrelation.rs</code></a> · Which columns does the inner query read from an outer row?</li>
+<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/consumer.rs#L19-L35"><code>consumer.rs</code></a> · Does the caller need to know whether a row exists, get a single value, compare values or receive a table?</li>
+<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L31"><code>frontier.rs</code></a> · How does the rewrite carry those outer values through the plan and match results back to the original rows?</li>
+<li><a href="https://github.com/corasaurus-hex/datafusion/blob/f5733898abd6abf9ace0cbaeae5470699d3cd6e0/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L15"><code>demand.rs</code></a> · If a scalar subquery appears in a <code>CASE</code> branch, which rows actually need its answer?</li>
+</ol>
+<p>For a specific operation, the <a href="#inventory">change inventory</a> lists the relevant files and points to related checks.</p>
 <a class="continue" href="#top">Back to the start ↑</a>
 </section></article>
   </div>

@@ -30,6 +30,8 @@ To review SQL binding, start with [an aggregate two levels away](https://corasau
 
 **Make each review question independently reachable.** The [change inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#inventory) assigns each changed file to one operation and links related checks. The [verification index](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#verification) and [issue archive](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#archive) give readers other ways in. Chapter links, short sections, search and visible location follow [W3C guidance on cognitive accessibility](https://www.w3.org/TR/coga-usable/).
 
+The final [change breakdown](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#breakdown) groups the diff by purpose and suggests four files to read first. The [per-file counts](apache/datafusion/001_neumann_subquery_correlation/changes.csv) use the same groups. Refresh the counts from the pinned Git comparison when updating the inventory. Leave the line counts blank for binary files.
+
 These are design choices informed by the research. Browser checks verify layout and controls. Assessing how well readers understand this particular guide would require feedback from readers.
 
 ## DataFusion sources
