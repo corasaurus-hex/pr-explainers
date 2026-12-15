@@ -705,7 +705,7 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     }
     if (!viewer.open || !link.isConnected) return;
     target.innerHTML = `
-      <p>Compare two recorded runs of this query on the same branch.</p>
+      <p>Compare two recorded runs of this query at <code>f5733898a</code>.</p>
       <div class="plan-controls">
         <div>
           Top-down decorrelation
@@ -989,3 +989,27 @@ for (const button of prefixSearch.querySelectorAll("button")) {
 }
 advancePrefix(prefixSearch.querySelector('[aria-pressed="true"]'));
 prefixSearch.hidden = false;
+
+const keyCheck = document.querySelector(".key-check");
+const keyControls = keyCheck.querySelector(".key-controls");
+keyControls.hidden = false;
+for (const button of keyControls.querySelectorAll("button")) {
+  button.addEventListener("click", () => {
+    const remainder = button.dataset.keyTest === "remainder";
+    for (const option of keyControls.querySelectorAll("button")) {
+      option.setAttribute("aria-pressed", String(option === button));
+    }
+    keyCheck.querySelector("[data-key-expression]").textContent =
+      remainder ? "Right side (k % 5)" : "Right side (2)";
+    for (const row of keyCheck.querySelectorAll("tbody tr")) {
+      const key = Number(row.cells[0].textContent);
+      const right = remainder ? key % 5 : 2;
+      row.cells[1].textContent = right;
+      row.cells[2].textContent = key === right ? "Yes" : "No";
+      row.toggleAttribute("data-match", key === right);
+    }
+    keyCheck.querySelector("[role=status]").textContent = remainder
+      ? "Three matches. The right side changes with each row. A scalar cannot return all three."
+      : "One match. The comparison uses 2 for every row.";
+  });
+}

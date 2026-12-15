@@ -13,7 +13,7 @@ import sys
 from textwrap import dedent
 
 root = Path(__file__).resolve().parent
-revision = 'f5733898abd6abf9ace0cbaeae5470699d3cd6e0'
+revision = 'cfc42301809ad03ef6714eb808e9f7a3a6cdb813'
 checkout = Path(sys.argv[1])
 module = 'top_down_decorrelation'
 
@@ -27,29 +27,30 @@ def excerpt(path, start, end, crate='optimizer'):
 
 
 snippets = {
-    'prepare': excerpt('top_down_decorrelation', 87, 111),
-    'scalar': excerpt(f'{module}/consumer', 120, 139),
-    'marks': excerpt(f'{module}/frontier/consumers', 419, 455),
-    'presence': excerpt(f'{module}/frontier/aggregate', 308, 324),
-    'rank': excerpt(f'{module}/frontier/ordered', 487, 497),
-    'active': excerpt(f'{module}/frontier/sharing', 506, 534),
+    'prepare': excerpt('top_down_decorrelation', 88, 112),
+    'scalar': excerpt('logical_plan/plan', 3186, 3215, 'expr'),
+    'fixedColumn': excerpt('logical_plan/plan', 3217, 3255, 'expr'),
+    'marks': excerpt(f'{module}/frontier/consumers', 404, 440),
+    'presence': excerpt(f'{module}/frontier/aggregate', 289, 305),
+    'rank': excerpt(f'{module}/frontier/ordered', 485, 495),
+    'active': excerpt(f'{module}/frontier/sharing', 494, 522),
     'lookup': excerpt('scalar_subquery/lookup', 141, 158, 'physical-plan'),
-    'asof': excerpt('joins/asof_join', 1256, 1259, 'physical-plan'),
-    'output': excerpt('top_down_decorrelation', 168, 171),
-    'dependency': excerpt('top_down_decorrelation', 223, 238),
-    'analyzer': excerpt('analyzer/mod', 165, 185),
-    'consumer': excerpt(f'{module}/consumer', 20, 26),
-    'frontier': excerpt(f'{module}/frontier', 1100, 1113),
-    'empty': excerpt(f'{module}/frontier/aggregate', 335, 371),
+    'asof': excerpt('joins/asof_join', 1219, 1222, 'physical-plan'),
+    'output': excerpt('top_down_decorrelation', 169, 172),
+    'dependency': excerpt('top_down_decorrelation', 224, 232),
+    'analyzer': excerpt('analyzer/mod', 163, 179),
+    'consumer': excerpt(f'{module}/consumer', 19, 25),
+    'frontier': excerpt(f'{module}/frontier', 1162, 1175),
+    'empty': excerpt(f'{module}/frontier/aggregate', 316, 352),
     'references': excerpt('query', 459, 471, 'sql'),
     'markInput': excerpt('unparser/scope', 194, 238, 'sql'),
     'derived': excerpt('unparser/scope', 734, 766, 'sql'),
-    'reuse': excerpt('joins/asof_join', 1775, 1801, 'physical-plan'),
-    'suffix': excerpt('joins/asof_join', 1832, 1844, 'physical-plan'),
-    'lineage': excerpt('top_down_decorrelation/frontier/asof', 70, 87, 'optimizer'),
-    'guardTime': excerpt('top_down_decorrelation/frontier/asof', 490, 509, 'optimizer'),
-    'types': excerpt('logical_plan/plan', 5127, 5161, 'expr'),
-    'classify': excerpt('logical_plan/plan', 4975, 5012, 'expr'),
+    'reuse': excerpt('joins/asof_join', 1738, 1764, 'physical-plan'),
+    'suffix': excerpt('joins/asof_join', 1795, 1807, 'physical-plan'),
+    'lineage': excerpt('top_down_decorrelation/frontier/asof', 65, 82, 'optimizer'),
+    'guardTime': excerpt('top_down_decorrelation/frontier/asof', 467, 486, 'optimizer'),
+    'types': excerpt('logical_plan/plan', 5263, 5297, 'expr'),
+    'classify': excerpt('logical_plan/plan', 5111, 5148, 'expr'),
     'encode': excerpt('logical_plan/asof', 81, 133, 'substrait'),
 }
 sources = {}

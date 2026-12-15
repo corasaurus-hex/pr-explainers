@@ -718,3 +718,16 @@ html { scroll-behavior: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .prefix-index { transition: background-color .3s, color .3s, transform .3s; }
 }
+
+.key-check { padding: 1rem; margin: 1rem 0; border: 1px solid var(--line); background: white; border-radius: 10px; }
+.key-controls:not([hidden]) { display: flex; gap: .5rem; flex-wrap: wrap; }
+.key-controls button { min-height: 44px; font: 600 .98rem var(--mono); padding: .5rem .8rem; border: 1px solid var(--teal); color: var(--teal); background: white; border-radius: 6px; }
+.key-controls [aria-pressed=true] { background: var(--teal); color: white; }
+.key-check .sample { margin: .75rem 0; }
+.key-check [data-match] { background: #d9f5e6; color: #0c5943; font-weight: 700; }
+.key-check [role=status] { margin: 0; }
+.key-check th, #rollup th, .paths code, .source-links code { overflow-wrap: anywhere; }
+.paths small { font-size: .85em; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .key-check tbody tr { transition: background-color .23s ease; }
+}
