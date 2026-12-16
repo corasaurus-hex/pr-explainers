@@ -705,7 +705,7 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     }
     if (!viewer.open || !link.isConnected) return;
     target.innerHTML = `
-      <p>Compare two recorded runs of this query at <code>390a47433</code>.</p>
+      <p>Compare two recorded runs of this query at <code>e6783f038</code>.</p>
       <div class="plan-controls">
         <div>
           Top-down decorrelation
@@ -1102,3 +1102,115 @@ function comparisonExample(root) {
   root.querySelector(".comparison-settings").hidden = false;
 }
 comparisonExample(document.querySelector("#comparison-demo"));
+
+// The probe records each request. Moving batches to disk can change both amounts.
+function replayReservations(root) {
+  const cases = JSON.parse(root.querySelector("script").textContent);
+  const choose = (name) => root.querySelector("[data-" + name + "]");
+  const plans = JSON.parse(choose("replay-plans").textContent);
+  const operator = choose("operator");
+  const quota = choose("quota");
+  const partitions = choose("partitions");
+  const previous = choose("previous");
+  const next = choose("next");
+  const play = choose("play");
+  const sides = root.querySelectorAll(".replay-side");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const format = new Intl.NumberFormat("en-US");
+  let steps;
+  let last;
+  let frame;
+  let scale;
+  let timer;
+
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+  }
+
+  function draw() {
+    const outcomes = [];
+    sides.forEach((side, index) => {
+      const events = steps[index];
+      const at = Math.min(frame, events.length - 1);
+      const [free, requested] = events[at] || [0, 0];
+      const enough = free >= requested;
+      const retry = at < events.length - 1;
+      const state = !events.length ? "No spill to read" : enough ? "Granted" : retry ? "Spill more" : "Out of memory";
+      side.dataset.result = enough ? "fits" : retry ? "retry" : "failed";
+      side.querySelector(".replay-status").textContent = state;
+      const values = side.querySelector("dl");
+      values.hidden = !events.length;
+      side.querySelector(".replay-resident").hidden = !!events.length;
+      const rows = values.querySelectorAll("dd");
+      [free, requested].forEach((amount, i) => {
+        rows[i].querySelector("span").textContent = format.format(amount);
+        rows[i].querySelector("i").style.width = (amount * 100 / scale) + "%";
+      });
+      const cost = events.length ? format.format(free) + " free, " + format.format(requested) + " requested. " : "";
+      outcomes.push(side.querySelector("strong").textContent + ". " + cost + state + ".");
+    });
+    previous.disabled = frame <= 0;
+    next.disabled = frame >= last;
+    play.disabled = last <= 0 || (reduce.matches && frame === 0);
+    play.textContent = reduce.matches ? "First attempt" : timer ? "Pause" : frame < last ? "Play" : "Replay";
+    const counter = last < 0 ? "All batches stayed in memory" : "Attempt " + (frame + 1) + " of " + (last + 1);
+    choose("step").textContent = counter;
+    choose("speech").textContent = counter + ". " + outcomes.join(" ");
+  }
+
+  function change() {
+    stop();
+    const chosen = cases.find(([p, k, op]) => p === Number(partitions.value) &&
+      k === Number(quota.value) && op === operator.value);
+    const op = operator.value;
+    const parts = partitions.value;
+    choose("replay-key").textContent = op + " with " + parts + (parts === "1" ? " partition" : " partitions");
+    choose("replay-text").textContent = plans[parts + " " + op];
+    steps = chosen.slice(3);
+    last = Math.max(...steps.map((s) => s.length)) - 1;
+    scale = Math.max(1, ...steps.flat(2));
+    frame = Math.max(0, last);
+    const different = steps.some((side) => side.length && side.some(([, size]) => size !== side[0][1]));
+    choose("resize").hidden = !different;
+    const readers = op.endsWith("ALL") || op.endsWith("ANY") ?
+      "One mark join looks for " + (op.endsWith("ALL") ? "false" : "true") + ". A second looks for unknown. A third scan just checks for a row." :
+      "One mark join handles matches and NULLs. A second scan just checks for a row.";
+    choose("why").textContent = readers + (last < 0 ? " No spill means there’s no batch to decode." : "");
+    draw();
+  }
+
+  function jump(amount) {
+    stop();
+    frame += amount;
+    draw();
+  }
+  previous.addEventListener("click", () => jump(-1));
+  next.addEventListener("click", () => jump(1));
+  play.addEventListener("click", () => {
+    if (reduce.matches) {
+      jump(-frame);
+    } else if (timer) {
+      jump(0);
+    } else {
+      if (frame === last) frame = 0;
+      timer = setInterval(() => {
+        frame += 1;
+        if (frame === last) stop();
+        draw();
+      }, 1650);
+      draw();
+    }
+  });
+  root.querySelectorAll("select").forEach((select) => select.addEventListener("change", change));
+  choose("reset").addEventListener("click", () => {
+    operator.value = "> ANY";
+    partitions.value = "3";
+    quota.value = "576";
+    change();
+  });
+  reduce.addEventListener("change", () => jump(0));
+  change();
+  root.hidden = false;
+}
+replayReservations(document.querySelector("#replay-observations"));

@@ -96,7 +96,7 @@ Planning and execution,Physical planning and execution,modified,datafusion/physi
 Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/aggregates/mod.rs,58,90,false
 Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/joins/nested_loop_join.rs,25,2,false
 Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/limit.rs,10,4,false
-Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/materialized_cte.rs,91,11,false
+Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/materialized_cte.rs,322,48,false
 Planning and execution,Physical planning and execution,modified,datafusion/physical-plan/src/scalar_subquery.rs,231,74,false
 Planning and execution,Physical planning and execution,added,datafusion/physical-plan/src/scalar_subquery/demand.rs,1057,0,false
 Planning and execution,Physical planning and execution,added,datafusion/physical-plan/src/scalar_subquery/lookup.rs,274,0,false
@@ -169,7 +169,7 @@ Tests and fixtures,Decorrelation tests and reference evaluator,added,datafusion/
 Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/aggregate.slt,7,0,false
 Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/asof_join.slt,255,5,false
 Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/cte.slt,54,0,false
-Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/cte_materialized.slt,71,4,false
+Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/cte_materialized.slt,78,11,false
 Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/test_files/decorrelation_issues.slt,25,0,false
 Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/test_files/decorrelation_issues/compatible.slt.part,1039,0,false
 Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/test_files/decorrelation_issues/enabled_only.slt.part,541,0,false

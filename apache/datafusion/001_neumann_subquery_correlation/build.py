@@ -13,7 +13,7 @@ import sys
 from textwrap import dedent
 
 root = Path(__file__).resolve().parent
-revision = '390a47433f9677ad633b502b4f57b4181ffd9d87'
+revision = 'e6783f0384e04b9b4c78f961b52b82a52f4eddae'
 checkout = Path(sys.argv[1])
 module = 'top_down_decorrelation'
 
@@ -54,6 +54,7 @@ snippets = {
     'encode': excerpt('logical_plan/asof', 81, 133, 'substrait'),
     'comparison_rows': excerpt('top_down_decorrelation/demand', 309, 364, 'optimizer'),
     'routes': excerpt('top_down_decorrelation/frontier', 207, 241, 'optimizer'),
+    'zero_columns': excerpt('materialized_cte', 491, 530, 'physical-plan'),
 }
 sources = {}
 for path in sorted(root.glob('*.svg')):

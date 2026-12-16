@@ -768,3 +768,76 @@ html { scroll-behavior: auto; }
   .comparison-settings .comparison-label { font-size: .82rem; }
   .comparison-stage strong[data-error=true] { display: block; padding-left: 0; }
 }
+
+#replay-memory, #replay-requests, #replay-spill {
+  margin: 1.85rem 0 .6rem;
+  line-height: 1.3;
+  font-size: 1.08rem;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+#replay-memory { font-size: 1.2rem; }
+.replay-view {
+  padding: clamp(.72rem, 2.8vw, 1.25rem);
+  border-radius: .95rem;
+  border: 1px solid var(--line);
+  background: #edf3ef;
+  margin: 1.3rem 0;
+}
+.replay-view .replay-pickers, .replay-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+.replay-view label { flex: 1 1 6.9rem; font-size: .86rem; font-weight: 670; }
+.replay-view button, .replay-view select {
+  display: block;
+  min-height: 2.75rem;
+  border: 1px solid #9aafa8;
+  border-radius: .42rem;
+  background: white;
+  color: var(--ink);
+  font: 600 .88rem/1.25 var(--sans);
+  padding: .52rem .75rem;
+}
+.replay-view select { width: 100%; margin-top: .24rem; font-family: var(--mono); }
+.replay-view button:not(:disabled):hover { border-color: var(--teal); }
+.replay-view button:disabled { opacity: .54; cursor: default; }
+.replay-view button[data-play] { min-width: 5.5rem; background: var(--dark); border-color: var(--dark); color: var(--mint); }
+.replay-view .replay-caption { color: var(--muted); font-size: .89rem; line-height: 1.5; margin: .9rem 0 0; }
+.replay-view p[data-why] { margin: .9rem 0; }
+.replay-sides { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .7rem; }
+.replay-side { padding: 1rem; border-radius: .65rem; border: 1px solid #c8d8cf; background: white; }
+.replay-side strong { display: block; font: 650 .95rem/1.3 var(--sans); }
+.replay-side .replay-status { margin: .45rem 0 0; font-weight: 700; line-height: 1.3; color: #664900; }
+.replay-side[data-result=fits] .replay-status { color: var(--teal); }
+.replay-side[data-result=failed] .replay-status { color: #9d3521; }
+.replay-side dl { display: grid; grid-template-columns: minmax(min-content, auto) 1fr; align-items: baseline; gap: 0 .35rem; margin: .4rem 0 0; }
+.replay-side dt { color: var(--muted); font-size: .87rem; grid-column: 1; }
+.replay-side dd { margin: 0; display: contents; }
+.replay-side dd span { text-align: right; grid-column: 2; font: 600 .91rem/1.5rem var(--mono); font-variant-numeric: tabular-nums; }
+.replay-side dd::before, .replay-side dd i { content: ""; grid-column: 1/-1; display: block; border-radius: .22rem; height: .72rem; margin: .2rem 0 .6rem; background: #e2eae6; }
+.replay-side dd i { background: #587d90; }
+.replay-side dd:nth-of-type(1)::before, .replay-side dd:nth-of-type(1) i { grid-row: 2; }
+.replay-side dd:nth-of-type(2)::before, .replay-side dd:nth-of-type(2) i { grid-row: 4; }
+.replay-side dd:last-child i { background: #af6e16; }
+.replay-side[data-result=fits] dd:last-child i { background: var(--teal); }
+.replay-side[data-result=failed] dd:last-child i { background: #ac4832; }
+.replay-side dd:last-child::before, .replay-side dd:last-child i { margin-bottom: .12rem; }
+.replay-actions { align-items: center; gap: .42rem; margin-top: .8rem; }
+.replay-actions strong { font-size: .92rem; margin-right: auto; }
+.replay-view [data-speech] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.replay-side .replay-resident { color: var(--muted); margin-bottom: .2rem; }
+@media (max-width: 42rem) {
+  .replay-view .replay-pickers { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .replay-view .replay-actions strong { flex-basis: 100%; }
+  .replay-side { padding: .8rem; }
+}
+@media (max-width: 34rem) {
+  .replay-sides { grid-template-columns: 1fr; }
+  .replay-view .replay-actions button { flex: 1 1 auto; padding-inline: .46rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .replay-side dd i { transition: width .24s ease-out; }
+}
+
+.replay-view .replay-plan { margin-block: .9rem 0; }
+.replay-view .replay-plan summary { cursor: pointer; }
+.replay-view .source-bar button { background: transparent; color: white; padding-block: .3rem; min-height: 2.15rem; }
+.replay-view .source-bar button[aria-pressed="true"] { color: var(--dark); background: var(--mint); }

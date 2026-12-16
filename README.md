@@ -38,11 +38,11 @@ Browser checks cover layout and controls. How well the explanations work for rea
 
 ## DataFusion sources
 
-The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/390a47433f9677ad633b502b4f57b4181ffd9d87) use `390a47433`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...390a47433f9677ad633b502b4f57b4181ffd9d87) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
+The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/e6783f0384e04b9b4c78f961b52b82a52f4eddae) use `e6783f038`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...e6783f0384e04b9b4c78f961b52b82a52f4eddae) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
 
 The [logical plan inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#logical-nodes) shows the four new extensions, when each can appear and which existing nodes gained fields.
 
-The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/390a47433f9677ad633b502b4f57b4181ffd9d87/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
+The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/e6783f0384e04b9b4c78f961b52b82a52f4eddae/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
 
 The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany the excerpts.
 
@@ -72,6 +72,16 @@ The [issue archive](https://corasaurus-hex.github.io/pr-explainers/apache/datafu
 
 The [comparison timings](apache/datafusion/001_neumann_subquery_correlation/comparison-trials.csv) accompany [the cost of waiting for the first row](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#comparison-cost). Group rows by build, condition and source. Each row holds one process median in microseconds. Take the median of five processes for each column and divide by 1,000 to get milliseconds.
 
+## Reading a stored input without columns
+
+Try [the three readers](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#replay-memory) on the same three rows. One counts all rows, one needs the values and one can stop after the first row. The [memory experiment](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#replay-requests) shows the first request for replay memory and each retry. Change the operator, the partition count or the quota to switch between 80 recorded settings.
+
+For each of 390a47433 and e6783f038, save [the Rust probe](apache/datafusion/001_neumann_subquery_correlation/replay_probe.rs) as `datafusion/core/examples/replay_probe.rs` in that checkout. Create the examples directory if needed. From the DataFusion root, run `cargo run --profile ci -p datafusion --example replay_probe`.
+
+The [reservation CSV](apache/datafusion/001_neumann_subquery_correlation/replay-reservations.csv) lists attempts in bytes. Its last four columns describe the entire case and repeat for each attempt. A case that fits in memory has no attempt number. The quota is in KiB. Other builds and inputs can give different thresholds.
+
+[Timing records for this change](apache/datafusion/001_neumann_subquery_correlation/replay-trials.csv) cover the same 20 input and condition pairs as the earlier comparison benchmark. Check the revision column to distinguish the two builds.
+
 ## Earlier measurements
 
 The [interval measurements](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-benchmarks) pair [Q12 through Q19 plans](apache/datafusion/001_neumann_subquery_correlation/interval-plans.txt) with [separate release trials](apache/datafusion/001_neumann_subquery_correlation/interval-trials.csv). The plans come from the four-partition validation run at `f5733898a`.
@@ -87,4 +97,4 @@ The [earlier ASOF measurements](https://corasaurus-hex.github.io/pr-explainers/a
 
 The diagram builder refreshes the illustrations and code excerpts. The SQL captures, revision links and inventory need their own updates.
 
-Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 390a47433` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.
+Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 e6783f038` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.
