@@ -1,0 +1,131 @@
+issue,case,fixture,line,native_on,native_off,original_sql_on,original_sql_off,optimized_sql_on,optimized_sql_off
+5492,LATERAL HAVING with pure outer predicate,compatible,1006,match,match,match,match,match,match
+5492,nested COUNT EXPLAIN with supplied input,compatible,1031,explained,explained,,,,
+5492,outer-only aggregate ownership,enabled_only,470,match,query error,match,query error,match,query error
+5492,local aggregate argument with outer filter,enabled_only,476,match,query error,match,query error,match,query error
+5492,inner LATERAL HAVING,enabled_only,496,match,query error,match,query error,match,query error
+5492,LEFT JOIN with outer reference inside derived table,enabled_only,526,match,query error,match,query error,match,query error
+8241,literal NOT IN is UNKNOWN,compatible,7,match,match,match,match,match,match
+8241,literal NOT IN filter,compatible,13,match,match,match,match,match,match
+8241,VALUES subquery NOT IN filter,compatible,18,match,match,match,match,match,match
+8241,base tables NOT IN filter,compatible,35,match,match,match,match,match,match
+8241,base tables EXPLAIN,compatible,40,explained,explained,,,,
+23534,offset,compatible,58,match,match,match,match,match,match
+23534,outer grouping,compatible,64,match,match,match,match,match,match
+23534,EXPLAIN VERBOSE outer grouping,compatible,70,explained,explained,,,,
+24513,empty scalar,compatible,640,match,match,match,match,match,match
+24513,empty scalar is NULL,compatible,646,match,match,match,match,match,match
+24513,empty scalar output nullability,compatible,655,match,match,match,match,match,match
+24960,EXISTS,compatible,91,match,match,match,match,match,match
+24960,NOT EXISTS,compatible,99,match,match,match,match,match,match
+24960,EXISTS with count plus outer HAVING,enabled_only,19,match,different rows,match,different rows,match,different rows
+24960,NOT EXISTS with count plus outer HAVING,enabled_only,26,match,different rows,match,different rows,match,different rows
+24960,IN,enabled_only,50,match,query error,match,query error,match,query error
+24960,NOT IN,enabled_only,56,match,query error,match,query error,match,query error
+24960,projected IN,enabled_only,62,match,query error,match,query error,match,query error
+25258,greater ANY,compatible,674,match,match,match,match,match,match
+25258,greater ALL,compatible,684,match,match,match,match,match,match
+25258,equal ANY,compatible,693,match,match,match,match,match,match
+25258,alias control,compatible,700,match,match,match,match,match,match
+25283,equivalent count,compatible,446,match,match,match,match,match,match
+25283,EXISTS with OFFSET,enabled_only,296,match,query error,match,query error,match,query error
+25283,NOT EXISTS with OFFSET,enabled_only,302,match,query error,match,query error,match,query error
+25336,Q1,compatible,472,match,match,match,match,match,match
+25336,Q2,compatible,479,match,match,match,match,match,match
+25336,Q3,compatible,486,match,match,match,match,match,match
+25336,CTL,compatible,493,match,match,match,match,match,match
+25336,Q4,compatible,499,match,match,match,match,match,match
+25336,Q5,compatible,506,match,match,match,match,match,match
+25336,Q6,compatible,511,match,match,match,match,match,match
+25340,literal,compatible,727,match,match,match,match,match,match
+25340,explicit NOT,compatible,732,match,match,match,match,match,match
+25340,OR,compatible,737,match,match,match,match,match,match
+25340,IS NULL,compatible,743,match,match,match,match,match,match
+25340,matching literal,compatible,750,match,match,match,match,match,match
+25340,filter removes NULL,compatible,755,match,match,match,match,match,match
+25340,computed probe,compatible,762,match,match,match,match,match,match
+25340,scalar projection,compatible,767,match,match,match,match,match,match
+25347,matrix A1,compatible,124,match,match,match,match,match,match
+25347,matrix A2,compatible,129,match,match,match,match,match,match
+25347,matrix A3,compatible,134,match,match,match,match,match,match
+25347,matrix A4,compatible,140,match,match,match,match,match,match
+25347,matrix A5,compatible,145,match,match,match,match,match,match
+25347,matrix A6,compatible,151,match,match,match,match,match,match
+25347,matrix B1,compatible,157,match,match,match,match,match,match
+25347,matrix B2,compatible,162,match,match,match,match,match,match
+25347,matrix B3,compatible,167,match,match,match,match,match,match
+25347,matrix B4,compatible,173,match,match,match,match,match,match
+25347,matrix B5,compatible,178,match,match,match,match,match,match
+25347,matrix B6,compatible,184,match,match,match,match,match,match
+25347,matrix C1,compatible,190,match,match,match,match,match,match
+25347,matrix C2,compatible,197,match,match,match,match,match,match
+25347,matrix C3,compatible,203,match,match,match,match,match,match
+25347,matrix C4,compatible,209,match,match,match,match,match,match
+25347,matrix C5,compatible,215,match,match,match,match,match,match
+25347,matrix C6,compatible,221,match,match,match,match,match,match
+25473,cast NULL,compatible,802,match,match,match,match,match,match
+25473,untyped NULL,compatible,807,match,match,match,match,match,match
+25473,NULLIF,compatible,812,match,match,match,match,match,match
+25473,OR,compatible,817,match,match,match,match,match,match
+25473,NOT,compatible,822,match,match,match,match,match,match
+25473,empty set,compatible,827,match,match,match,match,match,match
+25473,absent literal,compatible,834,match,match,match,match,match,match
+25473,projected NULL,compatible,841,match,match,match,match,match,match
+25474,CASE,compatible,882,match,match,match,match,match,match
+25474,NULLIF,compatible,887,match,match,match,match,match,match
+25474,arithmetic,compatible,892,match,match,match,match,match,match
+25474,OR,compatible,897,match,match,match,match,match,match
+25474,nullable base,compatible,902,match,match,match,match,match,match
+25474,empty set,compatible,907,match,match,match,match,match,match
+25474,inner NULL control,compatible,914,match,match,match,match,match,match
+25480,matrix Q1,compatible,247,match,match,match,match,match,match
+25480,matrix Q2,compatible,255,match,match,match,match,match,match
+25480,matrix Q3,compatible,263,match,match,match,match,match,match
+25480,matrix Q4,compatible,268,match,match,match,match,match,match
+25480,matrix Q5,compatible,277,match,match,match,match,match,match
+25480,matrix C1,compatible,283,match,match,match,match,match,match
+25480,matrix C2,compatible,292,match,match,match,match,match,match
+25507,nullable side EXISTS,enabled_only,335,match,query error,match,query error,match,query error
+25507,nullable side IN,enabled_only,342,match,query error,match,query error,match,query error
+25519,ROLLUP IN,compatible,536,match,match,match,match,match,match
+25519,ROLLUP EXISTS,enabled_only,372,match,query error,match,query error,match,query error
+25792,window EXISTS,compatible,566,match,match,match,match,match,match
+25792,window LATERAL,compatible,573,match,match,match,match,match,match
+25808,LATERAL DISTINCT =,compatible,317,match,match,match,match,match,match
+25808,LATERAL DISTINCT >,enabled_only,89,match,different rows,match,different rows,match,different rows
+25808,LATERAL GROUP BY,enabled_only,96,match,query error,match,query error,match,query error
+25834,uncorrelated ASOF control,compatible,606,match,match,match,match,match,match
+25834,ASOF LATERAL,enabled_only,408,match,query error,match,query error,match,query error
+25834,ASOF EXISTS,enabled_only,415,match,query error,match,query error,match,query error
+25834,ORDER BY LIMIT oracle,enabled_only,422,match,query error,match,query error,match,query error
+26014,reference LEFT JOIN,compatible,342,match,match,match,match,match,match
+26014,scalar count,enabled_only,123,match,different rows,match,different rows,match,different rows
+26014,scalar sum,enabled_only,130,match,different rows,match,different rows,match,different rows
+26014,LATERAL count,enabled_only,137,match,different rows,match,different rows,match,different rows
+26014,EXISTS with HAVING,enabled_only,144,match,different rows,match,different rows,match,different rows
+26014,IN with count,enabled_only,150,match,query error,match,query error,match,query error
+26014,implicit lossy cast,enabled_only,174,match,different rows,match,different rows,match,different rows
+26032,different IN probe,compatible,369,match,match,match,match,match,match
+26032,EXISTS,compatible,376,match,match,match,match,match,match
+26032,ROLLUP control,compatible,383,match,match,match,match,match,match
+26032,window IN,enabled_only,201,match,different rows,match,different rows,match,different rows
+26032,window NOT IN,enabled_only,208,match,different rows,match,different rows,match,different rows
+26032,count window,enabled_only,214,match,different rows,match,different rows,match,different rows
+26032,window in derived alias,enabled_only,221,match,different rows,match,different rows,match,different rows
+26234,equivalent cross join,compatible,404,match,match,match,match,match,match
+26234,EXISTS,enabled_only,242,match,query error,match,query error,match,query error
+26234,NOT EXISTS,enabled_only,248,match,query error,match,query error,match,query error
+26234,IN,enabled_only,254,match,query error,match,query error,match,query error
+26234,scalar count,enabled_only,260,match,query error,match,query error,match,query error
+26508,uncorrelated nested aggregates,compatible,415,match,match,match,match,match,match
+26508,projection over inner aggregate,compatible,425,match,match,match,match,match,match
+26508,nested aggregates,enabled_only,272,match,query error,match,query error,match,query error
+26619,HAVING cast control,compatible,629,match,match,match,match,match,match
+26619,correlated IN cast,enabled_only,456,match,query error,match,query error,match,query error
+27535,aliased COUNT,compatible,933,match,match,match,match,match,match
+27535,physical scalar disabled,compatible,943,match,match,match,match,query error,query error
+27535,distinct function inputs,compatible,955,match,match,match,match,match,match
+27535,reversed inputs,compatible,961,match,match,match,match,match,match
+27535,range,compatible,967,match,match,match,match,match,match
+27535,tracker comment COUNT control,compatible,973,match,match,match,match,match,match
+27535,skip logical optimizer,compatible,983,match,match,match,match,match,match

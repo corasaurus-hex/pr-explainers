@@ -2,15 +2,15 @@
 
 Interactive design walkthroughs for open-source pull requests.
 
-[DataFusion top-down decorrelation](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html)
+[DataFusion top-down decorrelation](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html) · [What changed in the branch](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#breakdown)
 
 Each explainer lives at `<upstream-org>/<upstream-repo>/<number>_<name>.html`. Its assets live in the sibling directory with the same name, minus the extension. GitHub Pages publishes the `main` branch from the repository root.
 
-For a local preview, run `python3 -m http.server 8000` from the repository root and open the appropriate HTML path. The site uses static HTML, CSS, SVG, and JavaScript, with PNG exports for the diagrams.
+For a local preview, run `python3 -m http.server 8000 --bind 127.0.0.1` at the repository root. Open [the directory](http://127.0.0.1:8000/) and choose a guide. The plan viewer fetches JSON over HTTP.
 
 ## How the DataFusion guide is organized
 
-The [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html) serves two different jobs. A reader learning decorrelation needs a sequence. A maintainer assessing one change needs a way to look it up. [Diátaxis](https://diataxis.fr/) separates explanation, tutorials and reference along those lines.
+The [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html) has two entry points. A reader learning decorrelation needs a sequence. A maintainer assessing one change needs a way to look it up. [Diátaxis](https://diataxis.fr/) separates explanation, tutorials and reference along those lines.
 
 **Give the reader a model before asking them to trace it.** The opening explains the problem, then how to read a query plan. Terms appear beside the operations that need them. The [background index](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#concepts) lets someone arriving halfway through recover a definition.
 
@@ -20,23 +20,31 @@ The [fourteen variations](https://corasaurus-hex.github.io/pr-explainers/apache/
 
 **Let readers change the computation.** Change the comparison for NULL, skip a join or select a different conditional branch. The same inputs now produce a visibly different answer. The reader can back up and isolate the cause. A [meta-study of algorithm visualization](https://faculty.cc.gatech.edu/~stasko/papers/jvlc02.pdf) found that what learners did with a visualization mattered more than what it displayed.
 
+Try [the division by zero](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#comparison-demand). Change an empty input to `COUNT(*)`. The same filter still has no matches, yet the aggregate emits a row. Now the comparison needs its left side. Skipping the entire `CASE` arm is a separate decision.
+
 The [ASOF walkthrough](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-boundary) starts with two requests for the same time. Change the value limit to see why the earlier observation still matters. Advance the request time to see when the scan can discard it. The [key and range examples](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-fallback) show when the optimizer still needs a binding domain. The [API notes](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-api) cover Rust callers, plan readers and SQL reconstruction.
 
 Try the [two-sided interval](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-interval) next. Hold the time fixed and change the lower endpoint. Follow the [eligible prefix](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-index) to see when a partition can reuse a result and when it starts to index readings. The [memory example](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-memory) separates the shared input from the index, cursor and temporary sort positions.
 
-To review SQL binding, start with [an aggregate two levels away](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#inherited). Follow [two fields named mark](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#sql-output) into a derived query. Then check the [receiving session](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#wire-scope) and [plan reader limits](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#reader-limits).
+For SQL binding, start with [an aggregate two levels away](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#inherited). Follow [two fields named mark](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#sql-output) into a derived query. Then check the [receiving session](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#wire-scope) and [plan reader limits](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#reader-limits).
 
-**Connect an execution to its implementation.** The [count walkthrough](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#traversal) distinguishes the meaning of the SQL, a logical transformation and a measured physical plan. Each step names the code responsible. This follows [arc42’s guidance on runtime scenarios](https://docs.arc42.org/section-6/). The [Rust compiler guide](https://rustc-dev-guide.rust-lang.org/overview.html) offers a useful example of explaining a large pipeline before its internals.
+**Connect an execution to its implementation.** The [count walkthrough](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#traversal) distinguishes the meaning of the SQL, a logical transformation and a measured physical plan. Each step names the code responsible. The sequence follows [arc42’s guidance on runtime scenarios](https://docs.arc42.org/section-6/). The [Rust compiler guide](https://rustc-dev-guide.rust-lang.org/overview.html) offers a useful example of explaining a large pipeline before its internals.
 
-**Make each review question independently reachable.** The [change inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#inventory) assigns each changed file to one operation and links related checks. The [verification index](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#verification) and [issue archive](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#archive) give readers other ways in. Chapter links, short sections, search and visible location follow [W3C guidance on cognitive accessibility](https://www.w3.org/TR/coga-usable/).
+**Give each question a direct link.** The [change inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#inventory) assigns each changed file to one operation and links related checks. The [verification index](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#verification) and [issue archive](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#archive) give readers other ways in. Chapter links, short sections, search and visible location follow [W3C guidance on cognitive accessibility](https://www.w3.org/TR/coga-usable/).
 
 The final [change breakdown](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#breakdown) groups the diff by purpose and shows file counts, additions and deletions. The [per-file counts](apache/datafusion/001_neumann_subquery_correlation/changes.csv) use the same groups. Refresh the counts from the pinned Git comparison when updating the inventory. Leave the line counts blank for binary files.
 
-These are design choices informed by the research. Browser checks verify layout and controls. Assessing how well readers understand this particular guide would require feedback from readers.
+Browser checks cover layout and controls. How well the explanations work for readers is a separate question.
 
 ## DataFusion sources
 
-The walkthrough models the SQL examples in the browser. Its Rust excerpts come from [Apache DataFusion at the reviewed revision](https://github.com/corasaurus-hex/datafusion/tree/f5733898abd6abf9ace0cbaeae5470699d3cd6e0). The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany those excerpts.
+The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/390a47433f9677ad633b502b4f57b4181ffd9d87) use `390a47433`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...390a47433f9677ad633b502b4f57b4181ffd9d87) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
+
+The [logical plan inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#logical-nodes) shows the four new extensions, when each can appear and which existing nodes gained fields.
+
+The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/390a47433f9677ad633b502b4f57b4181ffd9d87/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
+
+The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany the excerpts.
 
 Edit the SVG files directly. To regenerate the 8× PNG downloads and the embedded source listings, install uv and librsvg, then run the following from the repository root. The DataFusion checkout must contain the pinned commit.
 
@@ -44,19 +52,39 @@ Edit the SVG files directly. To regenerate the 8× PNG downloads and the embedde
 uv run apache/datafusion/001_neumann_subquery_correlation/build.py ../datafusion
 ```
 
-The [worked cases](apache/datafusion/001_neumann_subquery_correlation/examples.json) record the session settings, tested layouts, SQL and expected outcomes. Run statements independently. Each case specifies result rows, an expected planning error or an expected execution error. Non-NULL cells are represented as strings.
+The [worked cases](apache/datafusion/001_neumann_subquery_correlation/examples.json) record the session settings, SQL and expected outcomes in four layouts. Run the statements independently with the option on. Case 6 must report a second scalar row during execution. The other 52 return rows. Cells use strings for values and JSON null for SQL NULL.
 
-The [plan viewer](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#compare-runs) reads [plans.json](apache/datafusion/001_neumann_subquery_correlation/plans.json) when a reader opens a comparison. Case numbers start at 1 and follow the order in `examples.json`. To refresh a case, run the original SQL and `EXPLAIN VERBOSE` separately with top-down decorrelation on and off at the recorded revision and layout. Keep the result or error and the named logical plan stages shown in the viewer. For case 53, keep the final physical plan too. The enabled plan should carry the eligibility bound through both stages.
+The [plan viewer](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#compare-runs) reads [plans.json](apache/datafusion/001_neumann_subquery_correlation/plans.json) when a reader opens a comparison. Case numbers start at 1 and follow the order in `examples.json`.
 
-The working rewrites and counterexamples are separate SQL statements in the HTML. Run those with the option on across the four layouts. Compare duplicate counts as well as values, and check whether an error happens during planning or execution.
+To refresh a case, run the original SQL and `EXPLAIN VERBOSE` separately with top-down decorrelation on and off at the recorded revision and layout. Keep the result or error and the named logical plan stages shown in the viewer. For case 53, keep the final physical plan too. The enabled plan should carry the eligibility bound through both stages.
 
-The [additional SQL captures](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) use a fresh session per group. Run the statements within a group in order, including its setup. The captures record native results and SQL generated from the original and optimized plans. Use the PostgreSQL parser setting when reading materialized queries. Blank result cells represent NULL. The disabled control runs the original query with top-down decorrelation off.
+The guide also contains 47 equivalent queries and 53 examples of incorrect rewrites. Run those statements with the option on in all four layouts. Compare duplicate counts as well as values. For case 25, the [extra input](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#no-bound) adds a second match. The scalar must reject it.
 
-The [interval measurements](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-benchmarks) pair [Q12 through Q19 plans](apache/datafusion/001_neumann_subquery_correlation/interval-plans.txt) with [separate release trials](apache/datafusion/001_neumann_subquery_correlation/interval-trials.csv). The plans come from the four-partition validation run. The samples cover Q12, Q15 and Q17 at four target partitions and four growth patterns at one partition. Group by case and variant, then take the median of the ten measured trials. The domain uses Apache main at fe32da92b. The previous build uses 738644cec. The disabled, eager and frozen index variants are experimental builds of the reviewed implementation. There is no session setting for them.
+The [comparison cases](apache/datafusion/001_neumann_subquery_correlation/comparisons.json) contain all 64 settings for the division example. The expected value follows from the selected `CASE` arm, the rows the inner query returns, and the SQL comparison. Each case includes a recorded native result.
+
+Across the four layouts, compare that expectation with native execution and with the SQL reconstructed from the original and optimized plans.
+
+The page pairs each setting with the SQL, the outcome and the physical plan. Count the scans of `__datafusion_mark_input` in that plan. Membership uses two in this example. The ordered comparisons use three.
+
+Use a separate session for each of the 44 [additional groups](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and each reading of the group. Run its statements in order, including any table setup. The 86 statements record native execution with the option on and off. The SQL exports start with the option on and use the PostgreSQL parser to read materialized queries. Blank cells represent NULL in these text tables.
+
+The [issue archive](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#archive) has a [CSV of results](apache/datafusion/001_neumann_subquery_correlation/issue-results.csv). Its 127 result queries each have six outcomes. Run them with the option on and off, first as written and then after converting the original and optimized plans back to SQL. The other three cases check plans and leave the result columns blank.
+
+The [comparison timings](apache/datafusion/001_neumann_subquery_correlation/comparison-trials.csv) accompany [the cost of waiting for the first row](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#comparison-cost). Group rows by build, condition and source. Each row holds one process median in microseconds. Take the median of five processes for each column and divide by 1,000 to get milliseconds.
+
+## Earlier measurements
+
+The [interval measurements](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-benchmarks) pair [Q12 through Q19 plans](apache/datafusion/001_neumann_subquery_correlation/interval-plans.txt) with [separate release trials](apache/datafusion/001_neumann_subquery_correlation/interval-trials.csv). The plans come from the four-partition validation run at `f5733898a`.
+
+The samples cover Q12, Q15 and Q17 at four target partitions and four growth patterns at one partition. Group by case and variant, then take the median of the ten measured trials. The domain uses Apache main at fe32da92b. The previous build uses 738644cec. The disabled, eager and frozen index variants are experimental builds of that earlier implementation. There is no session setting for them.
 
 The [earlier ASOF measurements](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#asof-history) include two SQL workloads with different outputs.
 
 - The [five benchmark plans](apache/datafusion/001_neumann_subquery_correlation/asof-plans.txt) show Q12 through Q16 at four partitions on the earlier revision 5e3f09359. Those queries aggregate the matches. Each right-input count comes from the exact output metric of the second child of `AsOfJoinExec`.
 - The [individual timing samples](apache/datafusion/001_neumann_subquery_correlation/asof-trials.csv) cover separate optimized SQL runs that collect every request. Trial zero is a warmup. Group the remaining trials by revision and input to compute medians. The guide includes the input formulas and explains the wider interval used for the two-bound measurements.
 
-The inventories describe the pinned revision. When updating them, compare the change inventory with the complete base-to-snapshot diff, check the source line links and distinguish newly executed checks from historical results. The diagram builder refreshes only the illustrations and excerpts.
+## Updating the guide
+
+The diagram builder refreshes the illustrations and code excerpts. The SQL captures, revision links and inventory need their own updates.
+
+Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 390a47433` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.

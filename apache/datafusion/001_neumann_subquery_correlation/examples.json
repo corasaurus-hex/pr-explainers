@@ -1,5 +1,5 @@
 {
-  "revision": "f5733898abd6abf9ace0cbaeae5470699d3cd6e0",
+  "revision": "390a47433f9677ad633b502b4f57b4181ffd9d87",
   "session": {
     "datafusion.optimizer.enable_top_down_decorrelation": true,
     "datafusion.sql_parser.dialect": "PostgreSQL"
@@ -470,7 +470,23 @@
     {
       "name": "No static scalar bound",
       "sql": "SELECT o.k, (\n  SELECT i.v FROM (VALUES (7, 10), (8, NULL)) i(k, v)\n  WHERE i.k = o.k\n) AS value_found,\nEXISTS (\n  SELECT 1 FROM (VALUES (7, 10), (8, NULL)) i(k, v)\n  WHERE i.k = o.k\n) AS row_found\nFROM (VALUES (7), (8), (9)) o(k)\nORDER BY o.k;",
-      "planning_error_contains": "Correlated scalar subquery must be aggregated to return at most one row"
+      "rows": [
+        [
+          "7",
+          "10",
+          "true"
+        ],
+        [
+          "8",
+          null,
+          "true"
+        ],
+        [
+          "9",
+          null,
+          "false"
+        ]
+      ]
     },
     {
       "name": "Distinct range calls",

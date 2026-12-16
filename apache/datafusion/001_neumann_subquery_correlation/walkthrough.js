@@ -705,7 +705,7 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     }
     if (!viewer.open || !link.isConnected) return;
     target.innerHTML = `
-      <p>Compare two recorded runs of this query at <code>f5733898a</code>.</p>
+      <p>Compare two recorded runs of this query at <code>390a47433</code>.</p>
       <div class="plan-controls">
         <div>
           Top-down decorrelation
@@ -1013,3 +1013,92 @@ for (const button of keyControls.querySelectorAll("button")) {
       : "One match. The comparison uses 2 for every row.";
   });
 }
+
+function comparisonExample(root) {
+  const {cases: runs, plans} = JSON.parse(root.querySelector("script").textContent);
+  const options = [...root.querySelectorAll("[data-setting]")];
+  const slots = Object.fromEntries([...root.querySelectorAll("[data-readout]")].map(node => [node.dataset.readout, node]));
+  const chosen = {ask: "yes", divisor: "0", op: "< ANY", candidates: "empty"};
+  const scenarios = {
+    empty: ["No rows", "Key 3 has no matches."],
+    count: ["One row · 0", "Key 3 has no matches. COUNT(*) still returns one row."],
+    null: ["One row · NULL", "Key 2 matches one row. Its value is NULL."],
+    values: ["Two rows · 5 and 7", "Key 1 matches two rows."],
+  };
+
+  function render(change) {
+    const {op, candidates} = chosen;
+    const ask = chosen.ask === "yes";
+    const divisor = Number(chosen.divisor);
+    const run = runs.find(r => r.op === op && r.ask === ask && r.divisor === divisor && r.candidates === candidates);
+    for (const option of options) {
+      option.setAttribute("aria-pressed", String(option.dataset.value === chosen[option.dataset.setting]));
+    }
+    const evaluate = ask && candidates !== "empty";
+    const [list, why] = scenarios[candidates];
+    slots.rows.textContent = ask ? list : "Skipped";
+    slots.selection.textContent = ask ? why : "CASE takes the ELSE arm.";
+    slots.probe.textContent = !evaluate ? "Skipped" : divisor ? "10 ÷ 2 = 5" : "10 ÷ 0";
+    slots.reason.textContent = !ask ? "This row never asks for the comparison."
+      : !evaluate ? "No row needs the value on the left."
+      : divisor ? "Compare 5 with the returned values." : "The first candidate makes the division necessary.";
+    slots.answer.textContent = run.observed;
+    slots.answer.dataset.error = String(run.observed === "Division by zero");
+    let decision;
+    if (!ask) {
+      decision = "ELSE supplies FALSE, whatever the inner query would have returned.";
+    } else if (!evaluate) {
+      decision = {
+        IN: "No candidate can equal the probe.",
+        "NOT IN": "An empty list contains no match. Negating FALSE gives TRUE.",
+        "< ANY": "No comparison succeeded. ANY returns FALSE.",
+        "< ALL": "No comparison failed. ALL returns TRUE.",
+      }[op];
+    } else if (!divisor) {
+      decision = "The division fails before the comparison has a truth value.";
+    } else if (candidates === "null") {
+      decision = "The only comparison is unknown. Negation also leaves it unknown.";
+    } else if (candidates === "count") {
+      decision = {
+        IN: "5 differs from 0.", "NOT IN": "5 is absent from the one-row list containing 0.",
+        "< ANY": "The only comparison, 5 < 0, is false.", "< ALL": "The comparison 5 < 0 is false, so ALL fails.",
+      }[op];
+    } else {
+      decision = {
+        IN: "The list contains 5.", "NOT IN": "The list contains 5, so NOT IN is false.",
+        "< ANY": "5 < 7 is true. One success is enough.", "< ALL": "5 < 5 is false. One failure is enough.",
+      }[op];
+    }
+    slots.why.textContent = decision;
+    slots.sql.textContent = run.sql;
+    slots.physical.textContent = plans[run.plan];
+    slots.visits.textContent = run.candidate_scans + " scans";
+    const jobs = run.candidate_scans === 2
+      ? "One scan checks for a row. A null-aware mark join uses the other scan for membership."
+      : "One scan checks for a row. The two mark joins look for a " + (op === "< ANY" ? "true" : "false") + " comparison and an unknown one.";
+    slots.scans.textContent = jobs + (ask
+      ? " These are scans of one stored result."
+      : " This row takes ELSE, so it uses none of them.");
+    if (change && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const start = {ask: 0, candidates: 0, divisor: 1, op: 2}[change];
+      const stages = [...root.querySelectorAll(".comparison-stage")];
+      stages.forEach((node, i) => {
+        for (const animation of node.getAnimations()) animation.cancel();
+        if (i >= start && (i === 2 || ask) && (i !== 1 || evaluate)) {
+          node.animate([{backgroundColor: "#d9f5ba"}, {backgroundColor: "#fff"}],
+            {duration: 420, delay: 75 * (i - start)});
+        }
+      });
+    }
+  }
+
+  for (const option of options) {
+    option.addEventListener("click", () => {
+      chosen[option.dataset.setting] = option.dataset.value;
+      render(option.dataset.setting);
+    });
+  }
+  render();
+  root.querySelector(".comparison-settings").hidden = false;
+}
+comparisonExample(document.querySelector("#comparison-demo"));

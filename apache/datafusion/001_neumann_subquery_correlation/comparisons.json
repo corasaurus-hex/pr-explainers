@@ -1,0 +1,731 @@
+{
+  "revision": "390a47433f9677ad633b502b4f57b4181ffd9d87",
+  "session": {
+    "datafusion.optimizer.enable_top_down_decorrelation": true,
+    "datafusion.sql_parser.dialect": "PostgreSQL"
+  },
+  "layouts": [
+    {
+      "partitions": 4,
+      "batch_size": 8192
+    },
+    {
+      "partitions": 1,
+      "batch_size": 1
+    },
+    {
+      "partitions": 4,
+      "batch_size": 2
+    },
+    {
+      "partitions": 8,
+      "batch_size": 128
+    }
+  ],
+  "cases": [
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 2)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 1)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 2)) o(ask, d, k);",
+      "expected": "NULL",
+      "observed": "NULL",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 1)) o(ask, d, k);",
+      "expected": "TRUE",
+      "observed": "TRUE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 as IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "TRUE",
+      "observed": "TRUE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 2)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 1)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "TRUE",
+      "observed": "TRUE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "TRUE",
+      "observed": "TRUE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 2)) o(ask, d, k);",
+      "expected": "NULL",
+      "observed": "NULL",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "NOT IN",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) NOT IN (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[NOT mark@0 as NOT IN]\n        HashJoinExec: mode=CollectLeft, join_type=LeftMark, on=[(__datafusion_mark_probe@0, __datafusion_mark_value@0)], projection=[mark@1], null_aware\n          ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n            ScalarDemandExec: exprs=1\n              PlaceholderRowExec\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 2
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 2)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 1)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 2)) o(ask, d, k);",
+      "expected": "NULL",
+      "observed": "NULL",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 1)) o(ask, d, k);",
+      "expected": "TRUE",
+      "observed": "TRUE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ANY",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ANY (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS NOT DISTINCT FROM true OR mark@1 IS NOT DISTINCT FROM true AND mark@0 IS DISTINCT FROM true AND NULL as __datafusion_mark_probe < ANY]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM true\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "TRUE",
+      "observed": "TRUE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 3)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 2)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 0, 1)) o(ask, d, k);",
+      "expected": "Division by zero",
+      "observed": "Division by zero",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "TRUE",
+      "observed": "TRUE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 2)) o(ask, d, k);",
+      "expected": "NULL",
+      "observed": "NULL",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": true,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (true, 2, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 0,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 0, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "empty",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "count",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT COUNT(*)\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 3)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      ProjectionExec: expr=[count(Int64(1))@0 as count(*)]\n        AggregateExec: mode=Final, gby=[], aggr=[count(Int64(1))]\n          CoalescePartitionsExec\n            AggregateExec: mode=Partial, gby=[], aggr=[count(Int64(1))]\n              RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n                FilterExec: column1@0 = scalar_subquery(<pending>), projection=[]\n                  DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[count(*)@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "null",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 2)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    },
+    {
+      "op": "< ALL",
+      "ask": false,
+      "divisor": 2,
+      "candidates": "values",
+      "sql": "SELECT CASE WHEN o.ask THEN\n  (10 / o.d) < ALL (\n    SELECT i.v\n    FROM (VALUES (1, 5), (1, 7), (2, NULL)) i(k, v)\n    WHERE i.k = o.k\n  )\n  ELSE false\nEND AS answer\nFROM (VALUES (false, 2, 1)) o(ask, d, k);",
+      "expected": "FALSE",
+      "observed": "FALSE",
+      "physical_plan": "ScalarSubqueryExec: subqueries=1\n  ProjectionExec: expr=[__scalar_demand_0@3 as answer]\n    ScalarDemandExec: exprs=1\n      ProjectionExec: expr=[column1@0 as ask, column2@1 as d, column3@2 as k]\n        DataSourceExec: partitions=1, partition_sizes=[1]\n  ScalarSubqueryExec: subqueries=3\n    MaterializedCteExec: name=__datafusion_mark_input\n      RepartitionExec: partitioning=RoundRobinBatch(4), input_partitions=1\n        ProjectionExec: expr=[column2@0 as v]\n          FilterExec: column1@0 = scalar_subquery(<pending>), projection=[column2@1]\n            DataSourceExec: partitions=1, partition_sizes=[1]\n      ProjectionExec: expr=[mark@0 IS DISTINCT FROM true AND (mark@1 IS NOT DISTINCT FROM true AND NULL OR mark@1 IS DISTINCT FROM true) as __datafusion_mark_probe < ALL]\n        NestedLoopJoinExec: join_type=LeftMark, filter=__datafusion_mark_probe@0 < __datafusion_mark_value@1 IS NULL, projection=[mark@1, mark@2]\n          CoalescePartitionsExec\n            NestedLoopJoinExec: join_type=LeftMark, filter=(__datafusion_mark_probe@0 < __datafusion_mark_value@1) IS NOT DISTINCT FROM false\n              ProjectionExec: expr=[__scalar_demand_0@0 as __datafusion_mark_probe]\n                ScalarDemandExec: exprs=1\n                  PlaceholderRowExec\n              ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n                MaterializedCteScanExec: name=__datafusion_mark_input\n          ProjectionExec: expr=[v@0 as __datafusion_mark_value]\n            MaterializedCteScanExec: name=__datafusion_mark_input\n    CooperativeExec\n      ScalarCaptureExec: slot=0\n    ProjectionExec: expr=[true as Boolean(true)]\n      CoalescePartitionsExec: fetch=1\n        LocalLimitExec: fetch=1\n          MaterializedCteScanExec: name=__datafusion_mark_input, projection=[]\n    CooperativeExec\n      ScalarCaptureExec: slot=1\n",
+      "candidate_scans": 3
+    }
+  ]
+}
