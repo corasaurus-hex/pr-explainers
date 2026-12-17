@@ -1318,7 +1318,10 @@ function guideNavigation() {
     const text = [unit.querySelector("summary").textContent, ...Array.from(
       unit.querySelectorAll("p, [data-path], pre"), el => el.textContent
     )].join(" ");
-    return {unit, content: (text + " " + (unit.dataset.defs || "")).toLowerCase()};
+    // A function can use a different rule from the one that introduces its module.
+    const topics = new Set(Array.from(unit.querySelectorAll('a[href^="#idea-"]'),
+      link => link.hash.slice("#idea-".length)));
+    return {unit, topics, content: (text + " " + (unit.dataset.defs || "")).toLowerCase()};
   });
   const tips = document.querySelector("#code-walkthrough .no-matches");
   const count = lookup.querySelector("#match-count");
@@ -1350,8 +1353,8 @@ function guideNavigation() {
     const active = Boolean(words.length || topic.value);
     let files = 0;
     let match;
-    for (const {unit, content} of entries) {
-      const show = (!topic.value || topic.value === unit.dataset.law) && words.every(w => content.includes(w));
+    for (const {unit, topics, content} of entries) {
+      const show = (!topic.value || topics.has(topic.value)) && words.every(w => content.includes(w));
       unit.hidden = !show;
       const found = unit.querySelector(".found-defs");
       if (found) found.remove();
