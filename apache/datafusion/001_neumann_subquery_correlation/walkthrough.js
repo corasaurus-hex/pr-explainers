@@ -1246,3 +1246,313 @@ function replayReservations(root) {
   root.hidden = false;
 }
 replayReservations(document.querySelector("#replay-observations"));
+
+// Follow the two distinct projections and semi joins in query 52.
+function refundExample(root) {
+  const customers = root.querySelector("#copies-customer");
+  const refunds = root.querySelector("#copies-refund");
+  const answer = root.querySelector(".trace-answer");
+  const orders = [["Ada", 10], ["Ada", 30], ["Cy", 20]];
+
+  function show(name, values) {
+    const list = root.querySelector('[data-refund="' + name + '"]');
+    const labels = values.length ? values : ["No rows"];
+    list.replaceChildren(...labels.map(value => {
+      const cell = document.createElement("li");
+      cell.textContent = value;
+      if (value.startsWith("Cy")) cell.className = "cy";
+      if (!values.length) cell.className = "no-rows";
+      return cell;
+    }));
+  }
+  function draw() {
+    const input = ["Ada", "Ben", ...Array(Number(customers.value)).fill("Cy")];
+    const returned = [["Ada", 20], ...Array(Number(refunds.value)).fill(["Cy", 20])];
+    const names = [...new Set(input)];
+    const purchases = orders.filter(([buyer]) => names.includes(buyer));
+    const pairs = [...new Map(purchases.map(row => [row.join(" · "), row])).values()];
+    const keepBuyers = items => input.filter(buyer => items.some(([who]) => buyer === who));
+    const eligible = pairs.filter(([buyer, amount]) =>
+      returned.some(([who, sum]) => buyer === who && amount === sum));
+    const matched = purchases.filter(([buyer, amount]) =>
+      eligible.some(([who, sum]) => buyer === who && amount === sum));
+    const result = keepBuyers(matched);
+    show("in", input);
+    show("names", names);
+    show("pairs", pairs.map(row => row.join(" · ")));
+    show("refunds", returned.map(row => row.join(" · ")));
+    show("paid", matched.map(row => row.join(" · ")));
+    show("out", result);
+    show("buyer", keepBuyers(purchases.filter(([buyer]) => returned.some(([who]) => buyer === who))));
+    show("amount", keepBuyers(purchases.filter(([, amount]) => returned.some(([, sum]) => amount === sum))));
+    show("both", result);
+    root.querySelector(".wrong-refund").textContent = Number(refunds.value) ?
+      "Ada always has a refund, but never for the right amount. Set Cy’s refunds to zero to see the other mistake." :
+      "Checking just the amount credits Cy with Ada’s refund for 20. Neither customer has a refund for the right purchase.";
+    if (!result.length) {
+      answer.textContent = "No result rows. Ada’s refund for 20 has the right amount for Cy, but belongs to Ada. Neither of Ada’s orders cost 20.";
+    } else {
+      const label = result.length === 2 ? "Two result rows for Cy. The two customer rows both qualify." :
+        "One row for Cy. Only Cy’s order for 20 has a matching refund.";
+      answer.textContent = label + (refunds.value === "2" ?
+        " Both refunds match one order. The order still qualifies just once." : "");
+    }
+  }
+  customers.addEventListener("change", draw);
+  refunds.addEventListener("change", draw);
+  root.querySelector("#restore-refund").addEventListener("click", () => {
+    customers.value = refunds.value = "1";
+    draw();
+  });
+  root.querySelector(".trace-controls").hidden = false;
+  draw();
+}
+
+function guideNavigation() {
+  const lookup = document.querySelector("#file-search");
+  const query = lookup.querySelector("input");
+  const topic = lookup.querySelector("select");
+  const groups = [...document.querySelectorAll(".code-group")];
+  const units = [...document.querySelectorAll(".unit")];
+  const entries = units.map(unit => {
+    const text = [unit.querySelector("summary").textContent, ...Array.from(
+      unit.querySelectorAll("p, [data-path], pre"), el => el.textContent
+    )].join(" ");
+    return {unit, content: (text + " " + (unit.dataset.defs || "")).toLowerCase()};
+  });
+  const tips = document.querySelector("#code-walkthrough .no-matches");
+  const count = lookup.querySelector("#match-count");
+  const clear = lookup.querySelector("#clear-files");
+  const collapse = lookup.querySelector("#close-files");
+  const split = input => input.toLowerCase().trim().replaceAll("::", " ").split(/\s+/).filter(Boolean);
+  function renderMatches(unit, words) {
+    const defs = unit.dataset.defs;
+    if (!words.length || !defs || unit.hidden) return;
+    const hits = defs.split(" ").map(def => def.split(":")).filter(([name]) =>
+      words.some(word => word.length > 1 && name.toLowerCase().includes(word)));
+    if (!hits.length) return;
+    const box = document.createElement("div");
+    box.className = "found-defs";
+    const source = unit.querySelector("[data-path]").href;
+    const exact = ([name]) => Number(words.includes(name.toLowerCase()));
+    hits.sort((a, b) => exact(b) - exact(a));
+    const links = hits.slice(0, 6).map(([name, lo, hi]) => {
+      const a = document.createElement("a");
+      a.href = source + "#L" + lo + (hi === lo ? "" : "-L" + hi);
+      a.textContent = name + " · L" + lo + " ↗";
+      return a;
+    });
+    box.append(hits.length <= 6 ? "Matching definitions" : "First six matching definitions", ...links);
+    unit.querySelector(".reader-body").prepend(box);
+  }
+  function filter(autoOpen = true) {
+    const words = split(query.value);
+    const active = Boolean(words.length || topic.value);
+    let files = 0;
+    let match;
+    for (const {unit, content} of entries) {
+      const show = (!topic.value || topic.value === unit.dataset.law) && words.every(w => content.includes(w));
+      unit.hidden = !show;
+      const found = unit.querySelector(".found-defs");
+      if (found) found.remove();
+      if (!show) continue;
+      files += Number(unit.dataset.size);
+      match = unit;
+      renderMatches(unit, words);
+    }
+    for (const group of groups) {
+      const visible = [...group.querySelectorAll(".unit:not([hidden])")];
+      const n = visible.reduce((sum, u) => sum + Number(u.dataset.size), 0);
+      group.hidden = !n;
+      if (autoOpen) group.open = active && !!n;
+      group.querySelector(".topic-head small").textContent = n === 1 ? "1 file" : n + " files";
+    }
+    if (files === 1 && autoOpen) match.open = true;
+    count.textContent = active ? (files === 1 ? "1 file in this entry" : files + " files in the matching entries") :
+      files + " files in " + groups.length + " groups";
+    clear.disabled = !active && !query.value;
+    tips.hidden = !!files;
+  }
+  function reset(autoOpen = true) {
+    query.value = topic.value = "";
+    filter(autoOpen);
+  }
+  query.addEventListener("input", () => filter());
+  topic.addEventListener("change", () => filter());
+  clear.addEventListener("click", () => {
+    reset();
+    query.focus();
+  });
+  collapse.addEventListener("click", () => {
+    for (const item of [...groups, ...units]) item.open = false;
+  });
+  lookup.hidden = false;
+  filter();
+  for (const link of document.querySelectorAll("[data-related-law]")) {
+    link.hidden = false;
+    link.addEventListener("click", () => {
+      query.value = "";
+      topic.value = link.dataset.relatedLaw;
+      filter();
+    });
+  }
+  // The preformatted source remains available before any controls are initialized.
+  function addCopy(block) {
+    if (!navigator.clipboard || block.querySelector("button")) return;
+    const code = block.querySelector("code");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", "Copy " + block.querySelector("pre").getAttribute("aria-label"));
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = "Copied";
+      } catch {
+        getSelection().selectAllChildren(code);
+        button.textContent = "Selected";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 1800);
+    });
+    block.firstElementChild.append(button);
+  }
+  for (const unit of units) {
+    unit.addEventListener("toggle", () => {
+      if (unit.open) unit.querySelectorAll(".read-lines").forEach(addCopy);
+    });
+  }
+  function reveal(target) {
+    if (!target) return;
+    if (target.matches(".unit, .code-group") && target.hidden) reset(false);
+    if (target.matches(".unit, .proposal, .one-law, .code-group, .stack-group, .idea-list, .change-example, .worked-query")) {
+      target.open = true;
+    }
+    for (let d = target.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) {
+      d.open = true;
+    }
+  }
+  function atHash(hash) {
+    if (!hash) return null;
+    return document.getElementById(hash.slice(1));
+  }
+  function showHash() {
+    const target = atHash(location.hash);
+    if (!target?.closest(".reader-chapter")) return;
+    reveal(target);
+    target.scrollIntoView({block:"start", behavior:"instant"});
+    trackSection();
+  }
+  // Reveal ancestors before fragment navigation, including when clicking the same hash twice.
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.('a[href^="#"]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
+    const target = atHash(link.hash);
+    if (link.closest(".reader-chapter") || target?.closest(".reader-chapter")) reveal(target);
+  });
+  window.addEventListener("hashchange", showHash);
+  showHash();
+}
+
+function contributionPath() {
+  const choice = document.querySelector("#stack-target");
+  const report = document.querySelector("#path-report");
+  const layers = document.querySelector("#path-layers");
+  const permalink = document.querySelector("#goal-link");
+  const copy = document.querySelector("#copy-goal");
+  const status = copy.nextElementSibling;
+  const hints = [...document.querySelectorAll("[data-goal]")];
+  const nodes = new Map([...document.querySelectorAll(".proposal")].map(row => [
+    row.id.slice("change-".length),
+    {title: row.querySelector(".unit-title").textContent, requires: row.dataset.needs.split(" ").filter(Boolean)}
+  ]));
+  const linkTo = id => {
+    const link = document.createElement("a");
+    link.href = "#change-" + id;
+    link.textContent = id + " · " + nodes.get(id).title;
+    return link;
+  };
+  function select() {
+    const goal = choice.value;
+    permalink.href = "?goal=" + goal + "#choose-stack";
+    status.textContent = "";
+    const levels = new Map();
+    function place(id) {
+      if (!levels.has(id)) {
+        const before = nodes.get(id).requires;
+        const level = before.length ? Math.max(...before.map(place)) + 1 : 0;
+        levels.set(id, level);
+      }
+      return levels.get(id);
+    }
+    const final = place(goal);
+    const steps = [...levels.keys()].sort();
+    const heading = document.createElement("strong");
+    const note = document.createElement("p");
+    if (steps.length === 1) {
+      heading.textContent = "This contribution can start from the base revision.";
+      note.textContent = "No other proposal in this stack has to land first.";
+    } else {
+      const prior = steps.length - 1;
+      heading.textContent = steps.length + " contributions for this goal, including " + prior +
+        (prior === 1 ? " prerequisite." : " prerequisites.");
+      note.textContent = !levels.has("22") ? "This path can ship independently of the new top-down pass." :
+        goal === "22" ? "Resolve the source field first. Then carry its binding through both levels of EXISTS." :
+        "The nested EXISTS change introduces the pass. Later changes extend it only as far as this goal needs.";
+    }
+    const title = document.createElement("h4");
+    title.textContent = nodes.get(goal).title;
+    report.replaceChildren(title, heading, note);
+    layers.replaceChildren();
+    for (let level=0; level<=final; level++) {
+      const li = document.createElement("li");
+      const label = document.createElement("strong");
+      label.textContent = level === final ? "Goal" : !level ? "Start" : "Stage " + (level + 1);
+      const group = document.createElement("ul");
+      for (const id of steps.filter(k => levels.get(k) === level)) {
+        const entry = document.createElement("li");
+        entry.append(linkTo(id));
+        group.append(entry);
+      }
+      li.append(label, group);
+      layers.append(li);
+    }
+    for (const hint of hints) hint.setAttribute("aria-pressed", String(hint.dataset.goal === goal));
+  }
+  choice.addEventListener("change", select);
+  for (const hint of hints) hint.addEventListener("click", () => {
+    choice.value = hint.dataset.goal;
+    select();
+  });
+  for (const entry of document.querySelectorAll(".proposal")) {
+    const start = document.createElement("a");
+    start.href = "#choose-stack";
+    start.textContent = "Show the path to this change ↑";
+    start.addEventListener("click", () => {
+      choice.value = entry.id.slice("change-".length);
+      select();
+    });
+    entry.querySelector(".reader-end:last-child a:last-child").replaceWith(start);
+  }
+  const linkedGoal = new URLSearchParams(location.search).get("goal");
+  if (nodes.has(linkedGoal)) choice.value = linkedGoal;
+  if (navigator.clipboard) {
+    copy.hidden = false;
+    copy.addEventListener("click", async () => {
+      const href = permalink.href;
+      try {
+        await navigator.clipboard.writeText(href);
+        if (href === permalink.href) status.textContent = "Copied.";
+      } catch {
+        status.textContent = "Use the path link to copy its address.";
+        permalink.focus();
+      }
+    });
+  }
+  permalink.parentElement.hidden = false;
+  choice.parentElement.hidden = false;
+  select();
+}
+
+refundExample(document.querySelector("#follow-refund"));
+contributionPath();
+guideNavigation();

@@ -36,13 +36,21 @@ The final [change breakdown](https://corasaurus-hex.github.io/pr-explainers/apac
 
 Browser checks cover layout and controls. How well the explanations work for readers is a separate question.
 
+## Finding a smaller change
+
+The [code walkthrough](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#code-walkthrough) follows a refund query from the outer references in the SQL to the two semi joins in the recorded plan. Duplicate a customer, then a refund. Only the customer changes the number of result rows. The browser evaluates the two joins on the selected rows. The plan excerpts stay pinned to the original inputs.
+
+The [module finder](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#find-code) covers all 261 paths in the comparison. Each explanation connects the change to a question from the papers and links the relevant source lines and proposed contributions. It includes tests, generated code and fixtures. Related benchmark inputs and results appear together.
+
+The [contribution stack](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#contribution-stack) proposes 57 changes. Choose an outcome to see which ones it needs and which can proceed independently. Use the path link to share a goal with its prerequisites. The recorded runs cover the combined branch. The proposed intermediate builds have not been run separately.
+
 ## DataFusion sources
 
 The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/ae09b2e37b2f28d6530c88e3487b43143183e214) use `ae09b2e37`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...ae09b2e37b2f28d6530c88e3487b43143183e214) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
 
 The [logical plan inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#logical-nodes) shows the four new extensions, when each can appear and which existing nodes gained fields.
 
-The [typed NULL example](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#typed-null) shows why two queries can return identical rows with different column types. The SQL uses DataFusion’s `arrow_typeof` to show the difference.
+The [typed NULL example](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#typed-null) shows why two queries can return identical rows with different column types. Include the column types in the comparison to see which export fails. You can repeat the check with DataFusion’s `arrow_typeof`. The [checks for this revision](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#commit-checks) separate the two local builds from the jobs that ran on GitHub.
 
 The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
 
@@ -102,3 +110,9 @@ The [earlier ASOF measurements](https://corasaurus-hex.github.io/pr-explainers/a
 The diagram builder refreshes the illustrations and code excerpts. The SQL captures, revision links and inventory need their own updates.
 
 Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 ae09b2e37` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.
+
+### Keeping the module walkthrough current
+
+When the branch pin changes, compare the module finder’s paths with `changes.csv`. Check each excerpt against the linked revision, including the older revision for deleted code. Update the symbol positions and the contribution links for moved definitions. The refund excerpts come from the initial logical plan and top-down stage of query 52 in `plans.json`.
+
+The contribution selector reads the direct prerequisites from each proposal’s `data-needs` attribute. Keep each prerequisite earlier in the list. Recheck that every path to a goal includes each prerequisite once and compare the text-only fallback with the initial selection.
