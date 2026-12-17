@@ -737,7 +737,7 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     }
     if (!viewer.open || !link.isConnected) return;
     target.innerHTML = `
-      <p>Compare two recorded runs of this query at <code>59c1bbd25</code>.</p>
+      <p>Compare two recorded runs of this query at <code>ae09b2e37</code>.</p>
       <div class="plan-controls">
         <div>
           Top-down decorrelation

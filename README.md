@@ -38,11 +38,13 @@ Browser checks cover layout and controls. How well the explanations work for rea
 
 ## DataFusion sources
 
-The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/59c1bbd25130ea52be96927851a859f93968ccb1) use `59c1bbd25`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...59c1bbd25130ea52be96927851a859f93968ccb1) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
+The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/ae09b2e37b2f28d6530c88e3487b43143183e214) use `ae09b2e37`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...ae09b2e37b2f28d6530c88e3487b43143183e214) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
 
 The [logical plan inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#logical-nodes) shows the four new extensions, when each can appear and which existing nodes gained fields.
 
-The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/59c1bbd25130ea52be96927851a859f93968ccb1/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
+The [typed NULL example](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#typed-null) shows why two queries can return identical rows with different column types. The SQL uses DataFusion’s `arrow_typeof` to show the difference.
+
+The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
 
 The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany the excerpts.
 
@@ -99,4 +101,4 @@ The [earlier ASOF measurements](https://corasaurus-hex.github.io/pr-explainers/a
 
 The diagram builder refreshes the illustrations and code excerpts. The SQL captures, revision links and inventory need their own updates.
 
-Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 59c1bbd25` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.
+Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 ae09b2e37` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.
