@@ -123,7 +123,7 @@ issue,case,fixture,line,native_on,native_off,original_sql_on,original_sql_off,op
 26619,HAVING cast control,compatible,629,match,match,match,match,match,match
 26619,correlated IN cast,enabled_only,456,match,query error,match,query error,match,query error
 27535,aliased COUNT,compatible,933,match,match,match,match,match,match
-27535,physical scalar disabled,compatible,943,match,match,match,match,query error,query error
+27535,physical scalar disabled,compatible,943,match,match,match,match,match,match
 27535,distinct function inputs,compatible,955,match,match,match,match,match,match
 27535,reversed inputs,compatible,961,match,match,match,match,match,match
 27535,range,compatible,967,match,match,match,match,match,match

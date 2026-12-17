@@ -107,9 +107,9 @@ SQL and plan formats,SQL unparser,added,datafusion/sql/src/unparser/cte.rs,365,0
 SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/dialect.rs,63,0,false
 SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/expr.rs,272,80,false
 SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/mod.rs,44,5,false
-SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/plan.rs,1543,1057,false
+SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/plan.rs,1601,1059,false
 SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/rewrite.rs,639,205,false
-SQL and plan formats,SQL unparser,added,datafusion/sql/src/unparser/scope.rs,902,0,false
+SQL and plan formats,SQL unparser,added,datafusion/sql/src/unparser/scope.rs,929,0,false
 SQL and plan formats,SQL unparser,modified,datafusion/sql/src/unparser/utils.rs,42,29,false
 SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto-common/proto/datafusion_common.proto,2,0,false
 SQL and plan formats,Protobuf schema and codecs,modified,datafusion/proto-common/src/to_proto/mod.rs,3,3,false
@@ -191,7 +191,7 @@ Tests and fixtures,SQL tests and issue replays,added,datafusion/sqllogictest/tes
 Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/unnest.slt,30,1,false
 Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/test_files/update.slt,7,0,false
 Tests and fixtures,SQL tests and issue replays,modified,datafusion/sqllogictest/unparser_known_failures.txt,0,1,false
-Tests and fixtures,SQL and plan round trips,modified,datafusion/core/tests/sql/unparser.rs,3066,7,false
+Tests and fixtures,SQL and plan round trips,modified,datafusion/core/tests/sql/unparser.rs,3198,7,false
 Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/extensions.rs,311,0,false
 Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/joins.rs,253,2,false
 Tests and fixtures,SQL and plan round trips,modified,datafusion/proto/tests/cases/plans/materialized_cte.rs,229,1,false

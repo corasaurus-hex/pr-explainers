@@ -59,6 +59,36 @@ function caseExample(key) {
 }
 
 const exampleSteps = {
+  scalarExport: [
+    {
+      sql: "FROM (SELECT 1) AS __input_1",
+      title: "Start with one row",
+      text: "The outer SELECT needs one row. The SQL writer puts a 1 in it so the first join has a left side. Neither count reads that 1.",
+      label: "FROM (SELECT 1)", note: "1 row",
+      tables: [table("Left input", ["Literal"], [[1]], ["active"])],
+    },
+    {
+      sql: "LEFT OUTER JOIN (\n  SELECT count(1) AS \"count(*)\"\n  FROM generate_series(1, 2) AS \"generate_series()\" (\"value\")\n) AS __scalar_sq_1 ON true",
+      title: "Attach the first count",
+      text: "The first series contains 1 and 2. Counting those rows gives one value, 2. The first left join adds it to the row.",
+      label: "First join", note: "Still 1 row",
+      tables: [table("After the first join", ["Literal", "First count"], [[1, 2]], ["active"])],
+    },
+    {
+      sql: "LEFT OUTER JOIN (\n  SELECT count(1) AS \"count(*)\"\n  FROM generate_series(1, 4) AS \"generate_series()\" (\"value\")\n) AS __scalar_sq_2 ON true",
+      title: "Attach the second count",
+      text: "The second series contains 1, 2, 3 and 4. Its count is 4. This join adds a field to the same row.",
+      label: "Second join", note: "Still 1 row",
+      tables: [table("After both joins", ["Literal", "First count", "Second count"], [[1, 2, 4]], ["active"])],
+    },
+    {
+      sql: "SELECT __scalar_sq_1.\"count(*)\" AS deux,\n       __scalar_sq_2.\"count(*)\" AS quatre",
+      title: "Keep only the two counts",
+      text: "The outer SELECT chooses the first count as deux and the second as quatre. No one asked for the literal, so it disappears.",
+      label: "Final SELECT", note: "1 row · 2 fields",
+      tables: [table("Query result", ["deux", "quatre"], [[2, 4]], ["active"])],
+    },
+  ],
   domain: [
     {
       title: "Four orders ask for counts",
@@ -438,6 +468,7 @@ function mount(panel) {
   const key = panel.dataset.workbench;
   const find = name => field(panel, name);
   const stages = find("stages");
+  const sql = find("stage-sql");
   const controls = player(panel, exampleSteps[key].length, index => {
     const steps = exampleSteps[key];
     const step = steps[index];
@@ -447,6 +478,7 @@ function mount(panel) {
     find("stage-text").textContent = step.text;
     find("scene-label").textContent = step.label;
     find("scene-note").textContent = step.note;
+    if (sql) sql.textContent = step.sql;
     if (step.error) {
       const error = document.createElement("p");
       error.className = "query-error";
@@ -705,7 +737,7 @@ for (const viewer of document.querySelectorAll(".plan-view")) {
     }
     if (!viewer.open || !link.isConnected) return;
     target.innerHTML = `
-      <p>Compare two recorded runs of this query at <code>e6783f038</code>.</p>
+      <p>Compare two recorded runs of this query at <code>59c1bbd25</code>.</p>
       <div class="plan-controls">
         <div>
           Top-down decorrelation

@@ -38,11 +38,11 @@ Browser checks cover layout and controls. How well the explanations work for rea
 
 ## DataFusion sources
 
-The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/e6783f0384e04b9b4c78f961b52b82a52f4eddae) use `e6783f038`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...e6783f0384e04b9b4c78f961b52b82a52f4eddae) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
+The current [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html), its 53 plan comparisons, [worked SQL](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and [source excerpts](https://github.com/corasaurus-hex/datafusion/tree/59c1bbd25130ea52be96927851a859f93968ccb1) use `59c1bbd25`. The [comparison](https://github.com/corasaurus-hex/datafusion/compare/5a5cc80d80bdf52047da8c3224df406440a90377...59c1bbd25130ea52be96927851a859f93968ccb1) starts at Apache `5a5cc80d8`. In the viewer, On and Off select two sessions on the same fork.
 
 The [logical plan inventory](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#logical-nodes) shows the four new extensions, when each can appear and which existing nodes gained fields.
 
-The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/e6783f0384e04b9b4c78f961b52b82a52f4eddae/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
+The browser displays recorded outcomes and models individual operations. The [SQL guide](https://github.com/corasaurus-hex/datafusion/blob/59c1bbd25130ea52be96927851a859f93968ccb1/docs/source/user-guide/sql/top-down-decorrelation.md) describes the option and the limits of the implementation.
 
 The [Apache license](apache/datafusion/001_neumann_subquery_correlation/datafusion-license.txt) and [notice](apache/datafusion/001_neumann_subquery_correlation/datafusion-notice.txt) accompany the excerpts.
 
@@ -67,6 +67,8 @@ Across the four layouts, compare that expectation with native execution and with
 The page pairs each setting with the SQL, the outcome and the physical plan. Count the scans of `__datafusion_mark_input` in that plan. Membership uses two in this example. The ordered comparisons use three.
 
 Use a separate session for each of the 44 [additional groups](apache/datafusion/001_neumann_subquery_correlation/worked-sql.json) and each reading of the group. Run its statements in order, including any table setup. The 86 statements record native execution with the option on and off. The SQL exports start with the option on and use the PostgreSQL parser to read materialized queries. Blank cells represent NULL in these text tables.
+
+The [two independent counts](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#scalar-export) show why a join can need a row with no columns. The example follows one row through the exported SQL and includes the statement that lost both joins. The setting in that example controls how DataFusion executes uncorrelated scalar subqueries.
 
 The [issue archive](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#archive) has a [CSV of results](apache/datafusion/001_neumann_subquery_correlation/issue-results.csv). Its 127 result queries each have six outcomes. Run them with the option on and off, first as written and then after converting the original and optimized plans back to SQL. The other three cases check plans and leave the result columns blank.
 
@@ -97,4 +99,4 @@ The [earlier ASOF measurements](https://corasaurus-hex.github.io/pr-explainers/a
 
 The diagram builder refreshes the illustrations and code excerpts. The SQL captures, revision links and inventory need their own updates.
 
-Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 e6783f038` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.
+Use `git diff --diff-algorithm=patience --numstat 5a5cc80d8 59c1bbd25` for the file counts at this snapshot. Check source ranges, inventory totals, case numbers and both directions of the plan switch against the data files. Keep measurements from other builds labeled with their own revisions.

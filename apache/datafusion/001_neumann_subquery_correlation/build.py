@@ -13,7 +13,7 @@ import sys
 from textwrap import dedent
 
 root = Path(__file__).resolve().parent
-revision = 'e6783f0384e04b9b4c78f961b52b82a52f4eddae'
+revision = '59c1bbd25130ea52be96927851a859f93968ccb1'
 checkout = Path(sys.argv[1])
 module = 'top_down_decorrelation'
 
@@ -43,8 +43,8 @@ snippets = {
     'frontier': excerpt(f'{module}/frontier', 1588, 1601),
     'empty': excerpt(f'{module}/frontier/aggregate', 580, 616),
     'references': excerpt('query', 459, 471, 'sql'),
-    'markInput': excerpt('unparser/scope', 199, 243, 'sql'),
-    'derived': excerpt('unparser/scope', 769, 801, 'sql'),
+    'markInput': excerpt('unparser/scope', 200, 244, 'sql'),
+    'derived': excerpt('unparser/scope', 796, 828, 'sql'),
     'reuse': excerpt('joins/asof_join', 1738, 1764, 'physical-plan'),
     'suffix': excerpt('joins/asof_join', 1795, 1807, 'physical-plan'),
     'lineage': excerpt('top_down_decorrelation/frontier/asof', 65, 82, 'optimizer'),
