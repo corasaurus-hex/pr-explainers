@@ -59,14 +59,13 @@
     <section id="meaning">
       <p class="eyebrow">01 · Definitions</p>
       <h2>What is a relational expression?</h2>
-      <p>A <strong>relational expression</strong> describes how to get a table of rows. It can be a whole query or a piece of one, like the part that picks out the rows we want.</p>
+      <p>A <strong>relational expression</strong> describes how to get a table of rows. It can describe a whole query or just one step in it.</p>
       <p>Here, a <strong>relation</strong> is a table in which every row has the same named columns. The result of a query is a relation even if we never save it anywhere.</p>
-      <p>An <strong>expression</strong> describes a calculation. To <strong>evaluate</strong> it is to carry out the calculation and get the answer. The kind of answer tells us whether the expression is relational.</p>
-      <dl class="cases">
-        <div><dt>Does this row pass the test?</dt><dd>The test gives us one answer for this row. In SQL that answer can be true, false or unknown. We call the test a <strong>predicate</strong>.</dd></div>
-        <div><dt>Which rows in the table pass the test?</dt><dd>The answer is itself a table, even if no rows pass. That makes “keep all the rows that pass” a relational expression.</dd></div>
-      </dl>
-      <p>A <strong>filter</strong> keeps the rows for which the test is true. A rule like this for taking one or more tables and producing another is called an <strong>operator</strong>.</p>
+      <p>An <strong>expression</strong> describes a calculation. To <strong>evaluate</strong> it is to carry out that calculation. We can tell whether an expression is relational by looking at what it returns.</p>
+      <p>Consider a <strong>filter</strong>, the part of a query that decides which rows to keep. It tests each row against a condition called a <strong>predicate</strong>.</p>
+      <p>Evaluating the predicate gives us a single answer for that row. In SQL, the answer can be true, false or unknown.</p>
+      <p>Evaluating the filter gives us a table containing just the rows for which the predicate was true. Even if the table is empty, it’s still a relation.</p>
+      <p>A filter is one example of a relational <strong>operator</strong>, an operation that takes one or more tables as input and produces another table.</p>
       <p><strong>Relational algebra</strong> is a language for describing queries with these operations. It also gives us rules for changing a query while keeping its answer the same. We’ll call such a change a <strong>rewrite</strong>.</p>
 
       <h3>What counts as the same answer?</h3>
