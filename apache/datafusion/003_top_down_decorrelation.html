@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why top-down decorrelation works · PR Explainers</title>
+  <meta name="description" content="A derivation of top-down unnesting from bag semantics. Why the domain identity works, why nested joins can be regrouped, and what changes when references skip levels.">
+  <link rel="icon" href="003_top_down_decorrelation/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="003_top_down_decorrelation/theory.css">
+  <script defer src="003_top_down_decorrelation/theory.js"></script>
+</head>
+<body id="start">
+<a class="skip" href="#meaning">Skip to the argument</a>
+<header class="mast">
+  <div class="wrap bar">
+    <a class="brand" href="../../index.html"><span aria-hidden="true">⋈</span> PR Explainers</a>
+    <span class="project">Apache DataFusion</span>
+    <a class="papers" href="#papers">The papers</a>
+    <button id="key" type="button" aria-haspopup="dialog" hidden>Notation</button>
+    <a id="open-nav" href="#contents">Contents <span aria-hidden="true">↓</span></a>
+  </div>
+  <div id="progress" aria-hidden="true"></div>
+</header>
+<main class="wrap">
+  <header class="intro">
+    <div>
+      <p class="eyebrow">Apache DataFusion &nbsp; / &nbsp; Theory &nbsp; 003</p>
+      <h1>Why top-down <br>decorrelation <br>works<span>.</span></h1>
+    </div>
+    <div class="abstract">
+      <p class="lead">A query inside another query is a <strong>subquery</strong>. It’s <strong>correlated</strong> if it uses values from an enclosing query.</p>
+      <p><strong>Decorrelation</strong> removes that dependency. Can we do it at any nesting depth and still return each row exactly as many times?</p>
+      <p>In the relational algebra Thomas Neumann studies, yes. His algorithm works <strong>top-down</strong>, starting with the outermost dependency. We’ll prove the simplest case first and relax one assumption at a time.</p>
+      <div class="links"><a href="#meaning">Read the proof</a><a href="#papers">Open the papers</a></div>
+    </div>
+  </header>
+  <div class="layout">
+    <nav id="contents" aria-label="Article contents" tabindex="-1">
+      <a class="toc-title" href="#start">Why top-down decorrelation works</a>
+      <p>The proof</p>
+      <a href="#meaning"><span>01</span> Independent inputs</a>
+      <a href="#simple"><span>02</span> One dependent filter</a>
+      <a href="#domain"><span>03</span> The domain theorem</a>
+      <a href="#laws"><span>04</span> One input and groups</a>
+      <a href="#branches"><span>05</span> Two inputs and joins</a>
+      <a href="#nesting"><span>06</span> Nested joins</a>
+      <p>The algorithm</p>
+      <a href="#pairs"><span>07</span> Which pairs exist?</a>
+      <a href="#walk"><span>08</span> The top-down pass</a>
+      <p>A symbolic derivation</p>
+      <a href="#scope"><span>09</span> Skipped levels</a>
+      <a href="#mixed"><span>10</span> Mixed references</a>
+      <p>Further reading</p>
+      <a href="#limits"><span>11</span> What SQL adds</a>
+      <a href="#papers"><span>12</span> The two papers</a>
+    </nav>
+
+    <article>
+    <section id="meaning">
+      <p class="eyebrow">01 · Definitions</p>
+      <h2>What makes two expressions equal?</h2>
+      <p><strong>Relational algebra</strong> describes queries as operations on collections of rows. Each operation is an <strong>operator</strong>. Combining operators and their inputs gives a <strong>relational expression</strong>.</p>
+      <p>Two expressions are <strong>equivalent</strong> if they have the same output columns and give the same count for every possible row on every input that meets our assumptions.</p>
+      <p>So once the columns agree, we can prove a rewrite by choosing an arbitrary row and counting its occurrences on each side.</p>
+
+      <h3>Rows and multiplicities</h3>
+      <p>A <strong>tuple</strong> is a row. It assigns one value to each of its named columns, or <strong>attributes</strong>. A relation is a <strong>bag</strong> of tuples with the same attributes. A bag allows repeated tuples.</p>
+      <p>Write <var>m<sub>R</sub>(t)</var> for the number of occurrences of tuple <var>t</var> in relation <var>R</var>. This count is its <strong>multiplicity</strong>. An absent tuple has count zero. A set is the special case where no count exceeds one.</p>
+      <p>Assume for now that each expression has a well-defined result whenever we supply its inputs. Equal inputs give equal results. Only the output bag matters. We’ll return to <a href="#observations">what happens when the number of evaluations matters too</a>.</p>
+
+      <h3>What does an expression need?</h3>
+      <p>A relational expression can refer to attributes defined outside it. We need two sets of names to say where the values come from.</p>
+      <dl class="symbols">
+        <div><dt><var>A(R)</var></dt><dd>The attributes <var>R</var> produces. They form its <strong>schema</strong>.</dd></div>
+        <div><dt><var>F(R)</var></dt><dd>The attributes used anywhere inside <var>R</var> whose definitions lie outside it. These are its <strong>free variables</strong>.</dd></div>
+      </dl>
+      <p>Each name identifies one definition. If two definitions have the same spelling, assign one a fresh name and update its uses.</p>
+      <p>When <var>F(R)</var> is empty, <var>R</var> is <strong>closed</strong>. Otherwise we need a <strong>binding</strong>, a tuple giving a value to each free variable.</p>
+      <p>Write <var>R[d]</var> for the result of evaluating <var>R</var> with binding <var>d</var>. The paper writes <code>bind(R, d)</code>.</p>
+      <p>A correlated subquery has free variables. Its enclosing query can supply all of them, so the whole expression can still be closed.</p>
+
+      <h3>The dependent join</h3>
+      <p>A <strong>join</strong> combines rows from two inputs. Call the left input <var>L</var> and the right expression <var>R</var>. Give their output attributes disjoint names so that we can tell which side supplies each one.</p>
+      <p>Hold fixed any values already supplied by enclosing expressions. For this step, leave those names out of <var>F(R)</var>. Suppose <var>L</var> supplies every remaining free variable of <var>R</var>.</p>
+      <p>Take a tuple <var>ℓ</var> from <var>L</var>. Keep just its values for the attributes in <var>F(R)</var>. Call that binding <var>d</var>.</p>
+      <p>The <strong>dependent join</strong> pairs each occurrence of <var>ℓ</var> with each occurrence of a tuple <var>r</var> from <var>R[d]</var>. We’ll write <code>Apply(L, R)</code> for this operation. The pair <var>(ℓ, r)</var> is one output tuple containing both sets of columns.</p>
+      <div class="equation">
+        <span class="formula-label">Multiplicity of the pair (ℓ, r)</span>
+        <p class="math" role="math" aria-label="The count of the left tuple times the count of the right tuple under binding d"><var>m<sub>L</sub>(ℓ)</var> × <var>m<sub>R[d]</sub>(r)</var></p>
+        <p>Each left occurrence pairs with every right occurrence for this binding. An empty right result makes the product zero.</p>
+      </div>
+      <p>The join can also have a <strong>predicate</strong>, a condition <var>p</var> tested on each pair. If it does, keep this product only when <var>p(ℓ, r)</var> is true. Otherwise the count is zero. When a rewrite keeps that test unchanged, we’ll omit it from the notation.</p>
+
+      <h3>Proof for an independent right input</h3>
+      <p>An ordinary <strong>inner join</strong> pairs two independently available inputs and keeps the pairs that pass its predicate. To turn <code>Apply(L, R)</code> into one, suppose <var>R</var> reads no attribute from <var>L</var>.</p>
+      <p>Then <var>R[d]</var> is the same relation <var>R</var> for every <var>ℓ</var>. For each passing pair, its count reduces to <var>m<sub>L</sub>(ℓ) × m<sub>R</sub>(r)</var>. That’s exactly the ordinary join’s count. A rejected pair contributes zero to both.</p>
+      <p><strong>Independence is a property of the query.</strong> Check which attributes <var>R</var> reads. The join predicate can still compare columns from both sides. Either input can contain duplicates or be empty.</p>
+      <p>Neumann calls this result Lemma 3.1. It tells us when we can stop decorrelating a join. Both papers call that process <strong>unnesting</strong>.</p>
+      <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=2">Formalization §2 · Notation</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=3">Equation 11 and Lemma 3.1</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=3">Algorithm §2.1 · Dependent joins</a></p>
+    </section>
+
+    <section id="simple">
+      <p class="eyebrow">02 · One dependent filter</p>
+      <h2>What if only the test needs the left row?</h2>
+      <p>Relax the independence assumption by one step. Allow the right expression to use an outer value in a single <strong>selection</strong>, or filter. A filter keeps each row on which its predicate is true.</p>
+      <p>Call the left input <var>L</var> and the filter’s input <var>T</var>. We can still evaluate <var>T</var> independently of <var>L</var>. Only the predicate <var>p</var> needs both.</p>
+      <div class="twoforms">
+        <p><span class="formula-label">The filter sees a fixed outer value</span><code>Apply(L, Filter(p, T))</code></p>
+        <p><span class="formula-label">The ordinary join sees both inputs</span><code>Join(L, T, p)</code></p>
+      </div>
+      <h3>Proof for one pair</h3>
+      <p>Fix a left tuple <var>ℓ</var> and a tuple <var>t</var> of <var>T</var>. The filter sees the outer attributes as constants supplied by <var>ℓ</var>. The ordinary join reads those same values directly from <var>ℓ</var>.</p>
+      <p>If <var>p(ℓ, t)</var> passes, both expressions produce <var>m<sub>L</sub>(ℓ) × m<sub>T</sub>(t)</var> copies of the pair. Otherwise both produce zero. We can use the first proof because the inputs below the test are independent.</p>
+      <figure class="pair-figure">
+        <!-- figure:filter -->
+        <img width="384" height="224" alt="Before the rewrite, Apply pairs L with a filter over T. After the rewrite, the ordinary join of L and T tests the same predicate p." src="003_top_down_decorrelation/filter.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/filter.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/filter@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for filter.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="384" height="224" viewBox="0 0 384 224" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Before the rewrite, Apply pairs L with a filter over T. After the rewrite, the ordinary join of L and T tests the same predicate p.&lt;/title&gt;
+&lt;rect x="0" y="0" width="384" height="224" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="94" y="25" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d"&gt;Dependent&lt;/text&gt;
+&lt;text x="290" y="25" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d"&gt;Ordinary&lt;/text&gt;
+&lt;path d="M192 8V220" fill="none" stroke="#b4c9c4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;path d="M42 166V116L87 69L133 116V166" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;path d="M240 166V116L289 69L338 116V166" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;rect x="50" y="39" width="74" height="34" rx="17" fill="#ffffff" stroke="#142b3d" stroke-width="1.4"/&gt;
+&lt;text x="87" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#142b3d"&gt;Apply&lt;/text&gt;
+&lt;rect x="90" y="99" width="86" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="133" y="122" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff"&gt;Filter p&lt;/text&gt;
+&lt;rect x="234" y="39" width="110" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="289" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff"&gt;Join on p&lt;/text&gt;
+&lt;rect x="20" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="42" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;L&lt;/text&gt;
+&lt;rect x="111" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="133" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;T&lt;/text&gt;
+&lt;rect x="218" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="240" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;L&lt;/text&gt;
+&lt;rect x="316" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="338" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;T&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:filter -->
+        <figcaption>Read each tree from the inputs at the bottom to the result at the top. The test moves from a filter on the right to the join itself. Its input <var>T</var> was independent all along.</figcaption>
+      </figure>
+      <p><strong>Only the filter needed the left row.</strong> The predicate can be an inequality and either input can have duplicates. The proof works for both.</p>
+      <h3>What breaks when the filter is deeper?</h3>
+      <p>Suppose an operator above the filter divides the surviving rows into groups and counts each group. Moving the test all the way to the join would count rows <em>before</em> filtering them. The counts can change, and the columns the test needs may no longer exist.</p>
+      <p>To <a href="#count-rewrite">finish this rewrite</a>, we’ll have to keep one binding’s rows separate from another’s while we count. First we need to decide what identifies a binding.</p>
+      <p class="ref"><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=4">Algorithm §2.2 · Simple unnesting</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=8">Formalization · Lemma 4.8</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=12">§5 · Simple elimination</a></p>
+    </section>
+
+    <section id="domain">
+      <p class="eyebrow">03 · Theorem 4.1</p>
+      <h2>Why can a bag of rows use a set of bindings?</h2>
+      <p>Now let the whole right expression <var>R</var> depend on the left input <var>L</var>. We no longer assume that one test can move. We still know that <var>R</var> sees the left row only through the values of its free variables.</p>
+      <p>Two left tuples can differ and still supply the same binding <var>d</var>. Since the inputs visible to <var>R</var> are identical, both evaluations give exactly the same bag <var>R[d]</var>.</p>
+      <p>We can compute an answer for each distinct binding and still give every occurrence of a left tuple its own copy of that answer.</p>
+      <h3>Define the domain</h3>
+      <p>The attributes supplied by this join are the ones its left side produces and its right side needs. Call that set <var>K</var>. A <strong>projection</strong> keeps just the named attributes of each tuple. Neumann writes <var>Π</var> for the projection that also removes duplicates.</p>
+      <div class="formula">
+        <div><span class="math">K = A(L) ∩ F(R)</span><span>The intersection, ∩, keeps only names common to both sets.</span></div>
+        <div><span class="math">D = Π<sub>K</sub>(L)</span><span>Keep each combination of values for those names once.</span></div>
+      </div>
+      <p>Here <var>K</var> is a set of attributes. The <strong>domain</strong> <var>D</var> is a relation. Each of its tuples is a binding. It contains every binding that can arise from <var>L</var>, even if the inner result for that binding will be empty.</p>
+      <p><strong>The query determines which attributes we need. The input determines which bindings we must cover.</strong></p>
+      <p>Suppose <var>R</var> reads just one attribute of <var>L</var>. A million left rows might all supply the same value. One binding is enough, but <var>R</var> still needs that value. We can’t use the independence proof.</p>
+      <h3>Split the join</h3>
+      <p>Apply the right expression to <var>D</var>. The output of <code>Apply(D, R)</code> keeps each binding beside the rows that came from it. An ordinary join, written <var>⋈<sub>K</sub></var> here, matches those results back to <var>L</var> on all of <var>K</var>.</p>
+      <div class="twoforms">
+        <p><span class="formula-label">Original expression</span><code>Apply(L, R)</code></p>
+        <p><span class="formula-label">Equivalent expression</span><code>L ⋈<sub>K</sub> Apply(D, R)</code></p>
+      </div>
+      <p>The ordinary join also checks the original condition, if there was one. It still has every attribute of <var>L</var>, including any used only in that condition. Keep one copy of the matched attributes so the output columns stay the same.</p>
+      <p>The pairing with <var>D</var> is still dependent. Its new left input has <strong>no duplicates</strong>.</p>
+      <figure class="scope-figure">
+        <!-- figure:split -->
+        <img width="352" height="302" alt="L feeds two paths. The left keeps every occurrence for the final join. The right takes distinct bindings D and uses Apply with R. The final join matches K and tests the original predicate p." src="003_top_down_decorrelation/split.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/split.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/split@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for split.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="302" viewBox="0 0 352 302" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;L feeds two paths. The left keeps every occurrence for the final join. The right takes distinct bindings D and uses Apply with R. The final join matches K and tests the original predicate p.&lt;/title&gt;
+&lt;rect x="0" y="0" width="352" height="302" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;path d="M42 246V92L109 57" fill="none" stroke="#142b3d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;path d="M95 269H184V221" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;path d="M184 170L223 128M309 170L267 128M245 94L222 57" fill="none" stroke="#142b3d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;rect x="72" y="5" width="208" height="54" rx="8" fill="#142b3d" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="176" y="28" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff"&gt;Ordinary join&lt;/text&gt;
+&lt;text x="176" y="48" text-anchor="middle" font-size="16" font-weight="400" fill="#ffffff"&gt;Match K and test p&lt;/text&gt;
+&lt;text x="52" y="146" text-anchor="start" font-size="16" font-weight="700" fill="#142b3d"&gt;Every&lt;/text&gt;
+&lt;text x="52" y="165" text-anchor="start" font-size="16" font-weight="700" fill="#142b3d"&gt;copy&lt;/text&gt;
+&lt;rect x="193" y="92" width="104" height="38" rx="19" fill="#ffffff" stroke="#142b3d" stroke-width="1.4"/&gt;
+&lt;text x="245" y="118" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d"&gt;Apply&lt;/text&gt;
+&lt;rect x="119" y="170" width="130" height="54" rx="8" fill="#e1f2e6" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="184" y="193" text-anchor="middle" font-size="20" font-weight="700" fill="#11604c"&gt;D&lt;/text&gt;
+&lt;text x="184" y="213" text-anchor="middle" font-size="15" font-weight="600" fill="#11604c"&gt;Distinct K tuples&lt;/text&gt;
+&lt;rect x="280" y="170" width="58" height="54" rx="8" fill="#e6edf3" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="309" y="204" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;R&lt;/text&gt;
+&lt;rect x="12" y="245" width="83" height="47" rx="8" fill="#e6edf3" stroke="#142b3d" stroke-width="1.4"/&gt;
+&lt;text x="54" y="276" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;L&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:split -->
+        <figcaption>Start at <var>L</var>. One path keeps every occurrence. The other keeps each binding once. Both paths refer to the same bag of rows. The drawing leaves open <a href="#reuse">how the engine reads it</a>.</figcaption>
+      </figure>
+
+      <div class="argument">
+        <h3>Proof by counting</h3>
+        <p>Fix a possible output tuple <var>(ℓ, r)</var> that passes the original condition. Let <var>d</var> be the restriction of <var>ℓ</var> to <var>K</var>.</p>
+        <div class="count"><span>Before</span><strong role="math" aria-label="Left count times the right count for this binding">m<sub>L</sub>(ℓ) × m<sub>R[d]</sub>(r)</strong></div>
+        <div class="count"><span>After</span><strong role="math" aria-label="Left count times the binding count times the right count for this binding">m<sub>L</sub>(ℓ) × <em>m<sub>D</sub>(d)</em> × m<sub>R[d]</sub>(r)</strong></div>
+        <p>The only new factor counts copies of the binding in the domain.</p>
+        <p>If <var>ℓ</var> occurs, its binding must occur in <var>D</var>. Because the domain has no duplicates, the new factor is exactly one.</p>
+        <p>If <var>ℓ</var> is absent, both products are zero. A missing <var>r</var> or a failed condition also gives zero on both sides. We have covered every possible tuple, so the bags agree.</p>
+      </div>
+      <p>The original <var>L</var> keeps all its occurrences. If we removed duplicates from <var>L</var> itself, we could lose a factor in the count.</p>
+      <p><strong>What counts as the same binding?</strong> A binding must match its own copy, even when an attribute contains NULL, the SQL marker for a missing value. Use a comparison such as <a href="https://www.postgresql.org/docs/current/functions-comparison.html"><code>IS NOT DISTINCT FROM</code></a> for each binding column. It treats two NULLs as equal. An original <code>=</code> predicate still returns unknown if either value is NULL.</p>
+      <h3 id="unique">When is the input already unique enough?</h3>
+      <p>If <var>K</var> is a <strong>key</strong> of <var>L</var>, no two occurrences agree on all of <var>K</var>. In that case projecting onto <var>K</var> already gives one copy of each binding. There’s nothing to deduplicate.</p>
+      <p>Knowing that whole rows are unique is weaker. The columns we drop might be the only ones that distinguish them. A previous grouping on exactly <var>K</var> would give the needed guarantee.</p>
+      <p>Uniqueness must also use the same comparison as the binding. A <a href="https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-UNIQUE-CONSTRAINTS">constraint that permits repeated NULLs</a> in a single column does not prove that its binding values are unique.</p>
+      <details class="note">
+        <summary>What if K has no attributes?</summary>
+        <p>Every row projects to the same empty tuple. If <var>L</var> has any rows, its distinct projection has one tuple with no columns. If <var>L</var> is empty, it has none. In either case the right input needs nothing from this left input, so the <a href="#meaning">independence rule</a> is enough.</p>
+      </details>
+      <details class="note">
+        <summary>Does D have to be the smallest possible set?</summary>
+        <p>No. Theorem 4.1 permits a duplicate-free <strong>superset</strong>, a set containing every required binding and possibly others. An extra binding has no matching tuple in <var>L</var>. Its results disappear at the join back, provided results for different bindings stay separate.</p>
+        <p>The proof assumes all these results exist. If evaluating an extra binding could raise an error or cause an observable effect, an engine needs a separate reason to permit that evaluation.</p>
+      </details>
+      <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=5">Formalization · Theorem 4.1</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=4">Lemma 3.2 · Matching the binding</a></p>
+    </section>
+
+    <section id="laws">
+      <p class="eyebrow">04 · Operators with one input</p>
+      <h2>How do we keep the evaluations separate?</h2>
+      <p>Theorem 4.1 leaves us with <code>Apply(D, R)</code>. Each binding now occurs exactly once in <var>D</var>. Its answer may contain any number of rows, including duplicates.</p>
+      <p>We want to move the dependent join from the whole expression <var>R</var> to its inputs. The following property, called an <strong>invariant</strong>, must survive each move.</p>
+      <aside class="principle">
+        <span class="formula-label">The invariant</span>
+        <p>Fix any binding <var>d</var> in <var>D</var>. Keep just its rows in the rewritten result. Hide the extra binding columns without removing duplicates. The remaining bag must equal <var>R[d]</var>.</p>
+      </aside>
+      <p>Keep the binding in its own columns. If an operator already uses one of those names, rename it first. Carry the whole binding through the operation, even when one input uses only part of it. We still have to tell which answer belongs to which evaluation.</p>
+
+      <h3>Let the filter’s input depend on the binding</h3>
+      <p>In the <a href="#simple">single-filter proof</a>, <var>T</var> was independent. Now <var>T</var> can return a different bag for each binding. We can still move the filter up one step.</p>
+      <div class="twoforms">
+        <p><span class="formula-label">Apply to a filtered input</span><code>Apply(D, Filter(p, T))</code></p>
+        <p><span class="formula-label">Filter the paired rows</span><code>Filter(p, Apply(D, T))</code></p>
+      </div>
+      <p>Fix <var>d</var>. In the first expression, <var>p</var> reads the outer values as constants supplied by <var>d</var>. In the second, those values are columns beside each row of <var>T[d]</var>.</p>
+      <p>Each occurrence passes or fails exactly as it did before. That proves the selection law even when the input depends on <var>d</var>.</p>
+      <p>The filter moved <em>up</em> the tree, toward the result. The dependent join moved <em>down</em>, toward the inputs. Because <var>T</var> might itself need the binding, we continue with <code>Apply(D, T)</code>.</p>
+      <details class="note">
+        <summary>Does this also work for a computed column?</summary>
+        <p>A <strong>map</strong> adds a new attribute computed from the row. It sees the same inputs before and after the move, so it adds the same value to every corresponding copy. The new attribute must have a different name from the binding columns.</p>
+      </details>
+
+      <h3>What if an operator combines rows?</h3>
+      <p>A filter considers one row at a time. <strong>Grouping</strong> collects rows that agree on chosen attributes. An <strong>aggregate</strong> computes a value from a whole group. Now one row can affect the result for another.</p>
+      <p>Let <var>G</var> be the original grouping attributes. Grouping the combined input on <var>G</var> alone could merge rows from different evaluations. Add the binding attributes <var>K</var> to the group.</p>
+      <div class="formula">
+        <div><span class="math">G</span><span>Within one evaluation, rows belong together when they agree on <var>G</var>.</span></div>
+        <div><span class="math">G ∪ K</span><span>Across all evaluations, require agreement on the grouping attributes <em>and</em> the binding.</span></div>
+      </div>
+      <p>Fix <var>d</var>. Within its rows, the added attributes are constant. They cannot split one of the original groups. Outside those rows, every other binding differs on at least one added attribute. It cannot contribute to any of <var>d</var>’s groups.</p>
+      <p>Within each group, ignoring the added binding columns leaves the original rows with their original multiplicities. An aggregate that reads only its original arguments gives the same answer.</p>
+      <h3 id="count-rewrite">Keep the filter before the count</h3>
+      <p>Return to the <a href="#simple">filter below a count</a>. Write <code>CountBy(G, T)</code> for counting the rows in each group present in <var>T</var>. The filter’s input <var>T</var> is independent. Only its test <var>p</var> uses the binding.</p>
+      <p>As before, <var>D</var> contains the distinct bindings and <var>K</var> names their attributes.</p>
+      <div class="derivation">
+        <div><span class="formula-label">Start with one count per group for each binding</span><pre><code>Apply(D,
+  CountBy(G,
+    Filter(p, T)))</code></pre></div>
+        <div><span class="formula-label">Group by the binding as well</span><pre><code>CountBy(G ∪ K,
+  Apply(D,
+    Filter(p, T)))</code></pre></div>
+        <div><span class="formula-label">Use the simple filter proof on the input</span><pre><code>CountBy(G ∪ K,
+  Join(D, T, p))</code></pre></div>
+      </div>
+      <p>The count still happens <em>after</em> the test. We moved the dependent join through the grouping operation and eliminated it at the filter. The ordinary join back to <var>L</var> can now give each outer occurrence its counts.</p>
+      <p>This proves the rewrite for groups present in the input. A count that must produce a row even on empty input needs <a href="#limits">one more step</a>.</p>
+      <details class="note">
+        <summary>What if projection removes duplicates?</summary>
+        <p>Keep the binding attributes alongside the columns the query projects. When projection preserves duplicates, this keeps every copy associated with its binding.</p>
+        <p>When projection removes duplicates, compare the binding attributes as well. Two visible rows can then collapse to one exactly when they came from the same binding and had equal projected values.</p>
+      </details>
+      <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=6">Projection · Lemmas 4.3–4.4</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=8">Selection and map · Lemmas 4.8–4.9</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=10">Grouping · Lemma 4.14</a></p>
+    </section>
+
+    <section id="branches">
+      <p class="eyebrow">05 · Operators with two inputs</p>
+      <h2>Which side of a join needs the binding?</h2>
+      <p>With one input there was only one path down. Now suppose the right expression in <code>Apply(D, R)</code> is itself an ordinary join. Its two inputs can depend on the surrounding binding in different ways.</p>
+
+      <h3>Only the join condition needs it</h3>
+      <p>An inner join is equivalent to a <strong>cross product</strong> followed by a filter. The product pairs every occurrence on the left with every occurrence on the right. The filter keeps the pairs that pass the join condition.</p>
+      <p>If only the condition reads <var>d</var>, the product is independent of <var>d</var>. We’re back to <a href="#simple">one dependent filter</a>. Test each pair with its binding. The engine can do that without storing the full product.</p>
+
+      <h3>One input depends on it</h3>
+      <p>Now suppose the inner join’s left input needs <var>d</var> and the right input is independent. Give the left input the binding. Leave the right one alone.</p>
+      <p>Why is one copy enough? Every output pair contains a left row, so every pair carries its binding. For any fixed <var>d</var> the right rows are exactly the same as before. Testing the original predicate produces the same matching pairs, with the same counts.</p>
+      <p>We can exchange the two sides in this argument because an inner join emits only pairs.</p>
+
+      <h3>Both inputs depend on it</h3>
+      <p>Now give each side the same domain <var>D</var>. A row from one binding must never pair with a row from another, even when the original predicate would allow it. Keep that predicate and require agreement on every binding attribute as well.</p>
+      <p>This gives exactly the right pairs for a fixed <var>d</var>. Do they occur the right number of times? Call the multiplicities of a qualifying left and right tuple within that binding <var>a</var> and <var>b</var>.</p>
+      <div class="argument">
+        <div class="count"><span>Before</span><strong>m<sub>D</sub>(d) × a × b</strong></div>
+        <div class="count"><span>After</span><strong>(m<sub>D</sub>(d) × a) × (m<sub>D</sub>(d) × b)</strong></div>
+        <p>The rewrite squares the factor for the domain. A binding occurs zero times or once, so <var>m<sub>D</sub>(d)² = m<sub>D</sub>(d)</var>. The products agree.</p>
+      </div>
+      <p>This is a second use of <a href="#domain">the domain’s uniqueness</a>. With two copies of a binding we would get a factor of four in place of two.</p>
+
+      <h3>One side can survive without a match</h3>
+      <p>A <strong>left outer join</strong> also returns each unmatched left row, filling the missing right columns with NULL. Suppose only the right input depends on the binding. The shortcut of giving just that side the binding can now fail.</p>
+      <p>A left row might match for one binding and have no match for another. If we check for a match across all bindings together, the first match conceals the second binding’s absence.</p>
+      <p>Supply the binding on the preserved left side too. Match within each binding. An unmatched left row now survives for exactly the bindings where it should, with the left copy of the binding still present.</p>
+      <details class="note">
+        <summary>What about semi joins and anti joins?</summary>
+        <p>A <strong>semi join</strong> keeps a left row if it finds a match. An <strong>anti join</strong> keeps it if it finds none. The existence test must be separate for each binding. Keep the binding on the left, the side that returns rows. If the right input depends on it as well, compare the two bindings when testing for matches.</p>
+      </details>
+      <details class="note">
+        <summary>What if the operator compares two bags?</summary>
+        <p>Keep the binding on both inputs. For each tuple including its binding, bag union adds the two counts. Intersection takes their minimum. Difference subtracts the second count from the first, stopping at zero. In each case the count for a different binding has no influence.</p>
+      </details>
+      <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=9">Products and joins · Lemmas 4.10–4.13</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=10">Derived joins · Lemmas 4.15–4.17</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=7">Bag operations · Lemmas 4.5–4.7</a></p>
+    </section>
+
+    <section id="nesting">
+      <p class="eyebrow">06 · Lemma 4.18</p>
+      <h2>Why does this work at arbitrary depth?</h2>
+      <p>So far, both branches could produce their rows independently once we fixed the surrounding binding. Now let the right branch also need values produced by the left branch. We have a dependent join inside a dependent join.</p>
+      <p>Let <var>D</var> be the current domain. Call the two inputs to the nested join <var>M</var> and <var>R</var>. For each binding <var>d</var>, the middle input yields the bag <var>M[d]</var>. Take a tuple <var>u</var> from that bag.</p>
+      <p>The innermost input can use attributes of <var>d</var>, of <var>u</var>, or of both. Write <var>R[d, u]</var> for the result with the attributes it uses supplied from these two sources.</p>
+
+      <h3>Change the grouping, keep the order</h3>
+      <div class="twoforms">
+        <p><span class="formula-label">The nested expression</span><code>Apply(D, <b>Apply</b>(M, R))</code></p>
+        <p><span class="formula-label">The same inputs regrouped</span><code><b>Apply</b>(Apply(D, M), R)</code></p>
+      </div>
+      <p>On the first line, <var>R</var> receives <var>d</var> from the enclosing evaluation and <var>u</var> from the closer one. On the second, its immediate left input supplies the pair <var>(d, u)</var>. Every attribute <var>R</var> could read still has the same value.</p>
+      <figure class="pair-figure">
+        <!-- figure:associate -->
+        <img width="384" height="224" alt="In the nested tree the join with R has M on its left. In the regrouped tree that join has Apply(D, M) on its left." src="003_top_down_decorrelation/associate.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/associate.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/associate@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for associate.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="384" height="224" viewBox="0 0 384 224" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;In the nested tree the join with R has M on its left. In the regrouped tree that join has Apply(D, M) on its left.&lt;/title&gt;
+&lt;rect x="0" y="0" width="384" height="224" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="94" y="24" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d"&gt;Nested&lt;/text&gt;
+&lt;text x="290" y="24" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d"&gt;Regrouped&lt;/text&gt;
+&lt;path d="M192 8V220" fill="none" stroke="#b4c9c4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;path d="M33 169V129L86 71L121 115" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;path d="M90 169L121 139L152 169" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;rect x="49" y="38" width="74" height="34" rx="17" fill="#ffffff" stroke="#142b3d" stroke-width="1.4"/&gt;
+&lt;text x="86" y="61" text-anchor="middle" font-size="17" font-weight="700" fill="#142b3d"&gt;Apply&lt;/text&gt;
+&lt;rect x="84" y="107" width="74" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="121" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff"&gt;Apply&lt;/text&gt;
+&lt;rect x="11" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="33" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;D&lt;/text&gt;
+&lt;rect x="68" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="90" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;M&lt;/text&gt;
+&lt;rect x="130" y="169" width="44" height="37" rx="8" fill="#e1f2e6" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="152" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#11604c"&gt;R&lt;/text&gt;
+&lt;path d="M351 169V129L298 71L263 115" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;path d="M294 169L263 139L232 169" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;rect x="261" y="38" width="74" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="298" y="61" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff"&gt;Apply&lt;/text&gt;
+&lt;rect x="226" y="107" width="74" height="34" rx="17" fill="#ffffff" stroke="#142b3d" stroke-width="1.4"/&gt;
+&lt;text x="263" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#142b3d"&gt;Apply&lt;/text&gt;
+&lt;rect x="329" y="169" width="44" height="37" rx="8" fill="#e1f2e6" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="351" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#11604c"&gt;R&lt;/text&gt;
+&lt;rect x="272" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="294" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;M&lt;/text&gt;
+&lt;rect x="210" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/&gt;
+&lt;text x="232" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d"&gt;D&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:associate -->
+        <figcaption>Follow the darker join, the one with <var>R</var> on its right. Its left input used to be <var>M</var> alone. Now that input supplies both <var>D</var> and the rows of <var>M</var> for each binding.</figcaption>
+      </figure>
+      <p>For any triple <var>(d, u, r)</var>, the multiplicity has the same three factors on either side.</p>
+      <div class="equation">
+        <span class="formula-label">Count of a qualifying triple</span>
+        <p class="math" role="math" aria-label="Count of d in D times count of u in M given d times count of r in R given d and u"><var>m<sub>D</sub>(d)</var> × <var>m<sub>M[d]</sub>(u)</var> × <var>m<sub>R[d, u]</sub>(r)</var></p>
+        <p>Each occurrence of <var>u</var> belongs to its own <var>d</var>. Each occurrence of <var>r</var> belongs to that pair. Any condition on the nested join tests the same triple.</p>
+      </div>
+      <p>Regrouping changes the parentheses in that product. It never exchanges the inputs. This is the precise freedom Lemma 4.18 gives us.</p>
+
+      <h3 id="free-rule">Which attributes remain free?</h3>
+      <p>Consider <code>Apply(M, R)</code> on its own, before the enclosing expression supplies any values. Assume there is no additional join condition. The nested expression needs everything that <var>M</var> needs. It also needs whatever <var>R</var> reads that <var>M</var> cannot supply.</p>
+      <div class="equation free-rule">
+        <span class="formula-label">Free variables of the nested expression</span>
+        <p class="math" role="math" aria-label="The free variables of Apply M R are the free variables of M, together with the free variables of R except the attributes that M supplies.">F(Apply(M, R)) = <span>F(M) ∪ (F(R) ∖ A(M))</span></p>
+        <p>Start with <var>F(R) ∖ A(M)</var>. The symbol ∖ means to remove the names <var>M</var> supplies from the names <var>R</var> needs. Then ∪ combines what’s left with <var>F(M)</var>, keeping each name once.</p>
+      </div>
+      <p>Why is that enough? Supplying <var>F(M)</var> lets us evaluate <var>M</var>. Take any tuple it produces. Together with the remaining outside values, that tuple supplies every free variable in <var>R</var>.</p>
+      <p>And why is each name necessary? Every name we kept has a reference inside the expression and a definition outside it. Each is free by definition.</p>
+      <p>If the join’s own predicate reads any additional attributes from outside both inputs, include those too.</p>
+
+      <h3>Which values enter the next domain?</h3>
+      <p>The combined left input <code>Apply(D, M)</code> is a bag. Keep it for the join back. Use <a href="#domain">Theorem 4.1</a> again. Project from that bag just the attributes <var>R</var> needs and take the distinct combinations. This gives a new domain for the right input.</p>
+      <p>There are three ways <var>R</var> can depend on those two inputs.</p>
+      <dl class="cases">
+        <div><dt>Only the nearer input</dt><dd><var>R</var> needs values from <var>u</var> alone. The enclosing binding may influence which tuples <var>M</var> produces, but the next domain can omit it.</dd></div>
+        <div><dt>Only the enclosing input</dt><dd><var>R</var> needs values from <var>d</var> alone. It skips the nearer definition. If we hold <var>d</var> fixed, the join between <var>M</var> and <var>R</var> can already be ordinary.</dd></div>
+        <div><dt>Both inputs</dt><dd>The next domain needs the combination of attributes from <var>d</var> and <var>u</var> that <var>R</var> reads. This is a mixed reference across levels.</dd></div>
+      </dl>
+      <p>The free variables tell us <em>which attributes</em> to keep. The combined left input tells us <em>which values</em> of those attributes can occur together.</p>
+
+      <h3>Why the recursion stops</h3>
+      <p>In a finite expression tree, a <strong>leaf</strong> is an input with no operators below it. The leaves in this algebra can supply their rows independently. So at a leaf we can pair the domain with the input using an ordinary join. This gives the required bag for each binding.</p>
+      <p>At an ordinary operator, a local law reduces the problem to smaller input expressions. At a nested dependent join, first solve the left input under the current binding. The regrouping law then lets us solve the right input under the new binding.</p>
+      <p>Every descent handles a smaller part of the original tree, so we eventually stop. The invariant holds at the leaves. Each operator preserves it if its inputs do. This proves it all the way to the root, the final operator. That form of argument is <strong>structural induction</strong>.</p>
+      <p>Theorem 4.1 restores the original multiplicities. The proof holds at any finite nesting depth.</p>
+      <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=12">Formalization · Lemma 4.18 and §5</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=11">Algorithm · Figure 6</a></p>
+    </section>
+
+    <section id="pairs">
+      <p class="eyebrow">07 · Why top-down?</p>
+      <h2>Which pairs can actually occur?</h2>
+      <p>The proof builds from individual operators to the whole expression. The 2025 algorithm rewrites in the opposite direction, starting at the outermost dependency. The order matters because finding a domain is itself a query.</p>
+      <p>Recall how the <a href="#nesting">nested join law</a> builds the next domain from <code>Apply(D, M)</code>. The current domain <var>D</var> supplies bindings to the middle expression <var>M</var>. Suppose the next expression needs an attribute <var>x</var> from <var>D</var> and an attribute <var>y</var> from <var>M</var>. Call a pair <strong>reachable</strong> if it occurs together in that combined input.</p>
+      <p>If we project both attributes <em>together</em>, we keep precisely the reachable pairs. If we first collect each attribute independently, we lose the information about which values occurred together. Taking their <strong>cross product</strong> pairs every value of one with every value of the other.</p>
+      <p>Suppose there are <var>n</var> distinct values on each side and each value occurs with exactly one partner. The joint domain has <var>n</var> pairs. The product has <var>n²</var>.</p>
+      <figure class="pair-figure">
+        <!-- figure:pairs -->
+        <img width="400" height="228" alt="Two grids with four distinct x values and four distinct y values. Only the four diagonal pairs occur. The product adds the twelve hatched pairs off the diagonal." src="003_top_down_decorrelation/pairs.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/pairs.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/pairs@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for pairs.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="400" height="228" viewBox="0 0 400 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Two grids with four distinct x values and four distinct y values. Only the four diagonal pairs occur. The product adds the twelve hatched pairs off the diagonal.&lt;/title&gt;
+&lt;rect x="0" y="0" width="400" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;defs&gt;&lt;pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"&gt;&lt;rect width="7" height="7" fill="#fff0df"/&gt;&lt;path d="M-2 2L2-2M0 7L7 0M5 9L9 5" stroke="#b6612a" stroke-width="1.2"/&gt;&lt;/pattern&gt;&lt;/defs&gt;
+&lt;text x="97" y="22" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d"&gt;Joint projection&lt;/text&gt;
+&lt;text x="63" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₁&lt;/text&gt;
+&lt;text x="27" y="80" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₁&lt;/text&gt;
+&lt;rect x="49" y="60" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;rect x="49" y="93" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="49" y="126" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="49" y="159" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;text x="96" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₂&lt;/text&gt;
+&lt;text x="27" y="113" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₂&lt;/text&gt;
+&lt;rect x="82" y="60" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="82" y="93" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;rect x="82" y="126" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="82" y="159" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;text x="129" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₃&lt;/text&gt;
+&lt;text x="27" y="146" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₃&lt;/text&gt;
+&lt;rect x="115" y="60" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="115" y="93" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="115" y="126" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;rect x="115" y="159" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;text x="162" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₄&lt;/text&gt;
+&lt;text x="27" y="179" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₄&lt;/text&gt;
+&lt;rect x="148" y="60" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="148" y="93" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="148" y="126" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="148" y="159" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;text x="97" y="216" text-anchor="middle" font-size="16" font-weight="700" fill="#142b3d"&gt;4 reachable pairs&lt;/text&gt;
+&lt;text x="297" y="22" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d"&gt;Cross product&lt;/text&gt;
+&lt;text x="263" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₁&lt;/text&gt;
+&lt;text x="227" y="80" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₁&lt;/text&gt;
+&lt;rect x="249" y="60" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;rect x="249" y="93" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="249" y="126" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="249" y="159" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;text x="296" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₂&lt;/text&gt;
+&lt;text x="227" y="113" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₂&lt;/text&gt;
+&lt;rect x="282" y="60" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="282" y="93" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;rect x="282" y="126" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="282" y="159" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;text x="329" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₃&lt;/text&gt;
+&lt;text x="227" y="146" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₃&lt;/text&gt;
+&lt;rect x="315" y="60" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="315" y="93" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="315" y="126" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;rect x="315" y="159" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;text x="362" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;y₄&lt;/text&gt;
+&lt;text x="227" y="179" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69"&gt;x₄&lt;/text&gt;
+&lt;rect x="348" y="60" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="348" y="93" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="348" y="126" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/&gt;
+&lt;rect x="348" y="159" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/&gt;
+&lt;text x="297" y="216" text-anchor="middle" font-size="16" font-weight="700" fill="#142b3d"&gt;4 reachable + 12 extra&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:pairs -->
+        <figcaption>Each cell pairs one <var>x</var> with one <var>y</var>. Only the diagonal pairs occurred. The product contains all 16 pairs. Hatching shows the 12 extra combinations.</figcaption>
+      </figure>
+      <p><strong>Can both computations be correct?</strong> Yes. The domain theorem allows extra bindings if they’re unique and their answers stay separate. The join back discards the results for unreachable pairs. By then an operator inside the query may already have processed them all.</p>
+      <p>The bottom-up strategy in §2.3 can do this when it rewrites an inner dependency before it knows how the outer one restricts it. Starting from the outside makes the joint input available before we construct the deeper domain.</p>
+      <p>If every pair can occur, the joint domain itself is the full product. Top-down unnesting can avoid inventing combinations. It cannot make a genuinely large domain small.</p>
+      <p class="ref"><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=6">Algorithm §2.3 · Bottom-up unnesting</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=6">Formalization · Extra bindings</a></p>
+    </section>
+
+    <section id="walk">
+      <p class="eyebrow">08 · The top-down pass</p>
+      <h2>How does the optimizer know where to stop?</h2>
+      <p>An <strong>optimizer</strong> looks for equivalent ways to compute a result. Its <strong>logical plan</strong> describes the operations and their inputs. Picture a tree with the final operation at its root. Each branch leads down to an input.</p>
+      <p>The proof moves a domain, a set of distinct bindings, through that tree. Neumann’s algorithm records which domain a branch would need. Delaying the decision about where to introduce it sometimes lets the optimizer avoid that work entirely.</p>
+
+      <h3>Find the source of each reference</h3>
+      <p>Before rewriting, locate the operation that defines each attribute and each operation that uses it. Follow both paths up the tree to the first point they meet. This point is their <strong>lowest common ancestor</strong>.</p>
+      <p>If they meet at the operator reading the attribute, it already receives that value from its own input. Otherwise, in the paper’s tree, the paths meet at a dependent join. That join supplies the reference from its left side to a use on its right.</p>
+      <p>At each supplying join, list the operators that read its attributes from the other side. One operation can occur on several joins’ lists when it uses attributes from different levels. A reference that passes through an intervening level keeps its original source.</p>
+
+      <h3>Try eliminating the dependency directly</h3>
+      <p>Start with the outermost dependent join. Check the path from each use to that join. Can the <a href="#simple">simple filter rewrite</a> move the test into the join condition? Can a calculation move above the join?</p>
+      <p>The 2025 algorithm checks whether the intervening operators let it process the input in separate parts. It must also check the proposed move itself. Moving a filter past a count, for instance, can change the rows that get counted.</p>
+      <p>If no use remains inside the right input, we already have an ordinary join. Otherwise begin the general rewrite with the attributes still needed.</p>
+
+      <h3>Descend only as far as the remaining uses</h3>
+      <p>At each operator, remove its own references from the list of uses still to visit. Pass each input the remaining uses in its branch. The <a href="#branches">join laws</a> tell us which branches must carry the binding, including the side that can return an unmatched row.</p>
+      <p>At a nested dependency that still needs the general rewrite, handle the left input first. Now the right input can get both inherited and local attributes from that combined left side. Collect the uses still needed on the right from both levels and form one new domain. That’s the regrouping law followed by the domain theorem.</p>
+      <p>When no remaining use of this binding lies below us, that part of the tree is independent of it. We can stop pushing this dependency. A different dependency farther down may still need its own rewrite.</p>
+
+      <h3>Where do the binding columns come from?</h3>
+      <p>At the stopping point, an ordinary join with the domain can supply the binding columns. Sometimes an equality proves that an existing column already has the required value. We call that column a <strong>representative</strong> of the binding attribute.</p>
+      <p>If every binding attribute has a valid representative, the optimizer can consider copying those columns instead. This can produce answers for values outside the domain. Under the conditions of the <a href="#domain">domain theorem</a>, the final join discards them.</p>
+      <details class="note">
+        <summary>Why keep the equality after substituting a column?</summary>
+        <p>Take a domain with one attribute <var>b</var>. Suppose the filter requires <code>b = a</code> for a local attribute <var>a</var> of the same type, and equality here guarantees the same value.</p>
+        <p>For a fixed local row, at most one binding can pass. Its value must be <var>a</var>, and the domain has no duplicates. Copying <var>a</var> to a fresh binding column produces that candidate once per local occurrence. Keep the comparison with the copy.</p>
+        <p>When the candidate is outside the requested domain, the join back removes it. If the comparison could equate <em>different</em> binding values, the argument for copying one value would fail.</p>
+        <p>With SQL equality, <code>a = a</code> still rejects a NULL. Dropping that test could admit a row the original predicate rejected. The equality used to filter rows and the comparison used to match binding copies serve different purposes.</p>
+      </details>
+      <p>On the way back up, rewrite each operator’s references to use the columns its inputs now supply. Two branches get distinct names for their copies. When both carry the binding, compare them and retain a copy that survives the join.</p>
+      <details class="note">
+        <summary>How the pseudocode records this information</summary>
+        <p>These are the names in Figures 2–6 of the algorithm paper.</p>
+        <dl class="terms">
+          <div><dt><code>accessing(join)</code></dt><dd>The operations that use values supplied from this join’s left input.</dd></div>
+          <div><dt><code>UnnestingInfo</code></dt><dd>The join, its binding attributes <code>outerRefs</code>, the expression for <var>D</var> and a link to the enclosing rewrite.</dd></div>
+          <div><dt><code>cclasses</code></dt><dd>Groups of columns known to be equal in this part of the tree. The algorithm can follow chains of equalities within that scope.</dd></div>
+          <div><dt><code>repr</code></dt><dd>The column that now supplies each outer reference in this branch. The mapping can differ between branches.</dd></div>
+        </dl>
+        <p>The shared description tells a branch what it must supply. The branch’s own mapping tells the next operator where to find it.</p>
+      </details>
+      <h3>Which legal rewrite costs less?</h3>
+      <p>Suppose only a small fraction of the right rows have a binding in the domain. Joining with the domain early can keep the rest out of an expensive operation. If nearly every row qualifies, copying a proven representative may save the cost of building and joining the domain.</p>
+      <p>Repetition matters too. If a left input has <var>N</var> rows and just <var>B</var> distinct bindings, there are only <var>B</var> different inputs to the inner expression. When <var>B = N</var>, sharing answers across identical bindings buys nothing. A join can still be cheaper than separate evaluations.</p>
+      <p><strong>Estimates help choose between equivalent plans.</strong> They cannot establish that a column is unique or that a predicate can move. Those require guarantees about the query or its inputs.</p>
+      <details class="note" id="properties">
+        <summary>Which property justified each step?</summary>
+        <dl class="cases">
+          <div><dt><a href="#meaning">Independence</a></dt><dd>The right input needs no value from the left. Use an ordinary join.</dd></div>
+          <div><dt><a href="#simple">Movable test</a></dt><dd>Every outer reference is in a filter that can reach the join. Test the pairs there.</dd></div>
+          <div><dt><a href="#domain">Repeated bindings</a></dt><dd>Equal bindings give equal answers. Use each binding once and keep the original bag for joining back.</dd></div>
+          <div><dt><a href="#unique">Unique bindings</a></dt><dd>If the binding attributes already distinguish all input occurrences, projection alone gives one copy of each binding.</dd></div>
+          <div><dt><a href="#laws">Rows interact</a></dt><dd>One row can affect another through grouping or duplicate removal. Include the binding in that comparison.</dd></div>
+          <div><dt><a href="#branches">Two branches</a></dt><dd>When both depend on the binding, match it across the branches. If a row can survive alone, its side must retain the binding.</dd></div>
+          <div><dt><a href="#nesting">Nested dependency</a></dt><dd>The next binding can need more than one source. Combine the enclosing and nearer inputs first.</dd></div>
+          <div><dt><a href="#pairs">Reachable pairs</a></dt><dd>Only a subset of possible pairs may occur. Project their values together to keep that restriction.</dd></div>
+        </dl>
+      </details>
+      <p class="ref"><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=8">Algorithm §§3.1–3.2 · Figures 2–6</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=15">§3.3 · Operator rules</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=6">Formalization · Lemma 4.2</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=13">§5 · Stopping and substitution</a></p>
+    </section>
+    <section id="scope">
+      <p class="eyebrow">09 · A symbolic derivation</p>
+      <h2>A reference can skip two levels</h2>
+      <p>Give four nested query levels names, from <var>Q₀</var> on the outside to <var>Q₃</var> on the inside. Each level contains the next. The first three define <var>x</var>, <var>y</var> and <var>z</var> respectively.</p>
+      <p>If each inner level reads only the attribute of its immediate parent, each parent supplies the entire binding for its child. Now change which definition the innermost query reads.</p>
+      <p>Consider a single reference that skips both intervening queries. <var>Q₃</var> reads <var>x</var>. Only <var>Q₀</var> defines it, so <var>x</var> is free in <var>Q₃</var>.</p>
+      <p>Now include <var>Q₂</var>. It defines <var>z</var>, which doesn’t help with <var>x</var>. Include <var>Q₁</var> and we gain <var>y</var>. We still need <var>x</var>. Only when we include <var>Q₀</var> do we have its definition.</p>
+      <figure class="scope-figure">
+        <!-- figure:skip -->
+        <img width="356" height="238" alt="Q₀ defines x. Q₁ defines y and Q₂ defines z. The only reference to x goes from Q₀ directly to Q₃, inside both Q₁ and Q₂." src="003_top_down_decorrelation/skip.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/skip.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/skip@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for skip.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="356" height="238" viewBox="0 0 356 238" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Q₀ defines x. Q₁ defines y and Q₂ defines z. The only reference to x goes from Q₀ directly to Q₃, inside both Q₁ and Q₂.&lt;/title&gt;
+&lt;rect x="0" y="0" width="356" height="238" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="6" y="4" width="342" height="227" rx="10" fill="#e1f2e6" stroke="#11604c" stroke-width="1.8"/&gt;
+&lt;text x="22" y="35" text-anchor="start" font-size="19" font-weight="700" fill="#11604c"&gt;Q₀ defines x&lt;/text&gt;
+&lt;rect x="44" y="54" width="295" height="170" rx="10" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.8"/&gt;
+&lt;text x="60" y="85" text-anchor="start" font-size="19" font-weight="400" fill="#142b3d"&gt;Q₁ defines y&lt;/text&gt;
+&lt;rect x="82" y="104" width="248" height="113" rx="10" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.8"/&gt;
+&lt;text x="98" y="135" text-anchor="start" font-size="19" font-weight="400" fill="#142b3d"&gt;Q₂ defines z&lt;/text&gt;
+&lt;rect x="120" y="154" width="201" height="56" rx="10" fill="#e1f2e6" stroke="#11604c" stroke-width="1.8"/&gt;
+&lt;text x="136" y="189" text-anchor="start" font-size="19" font-weight="700" fill="#11604c"&gt;Q₃ reads x&lt;/text&gt;
+&lt;path d="M144 29H301V181H259M267 173L259 181L267 189" fill="none" stroke="#11604c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:skip -->
+        <figcaption>Only the innermost query reads <var>x</var> directly. Each enclosing expression that still lacks its definition has <var>x</var> in its set of free variables, <var>F(Q)</var>.</figcaption>
+      </figure>
+      <p>There are three boundaries and only one supplier. In this case <var>Q₃</var> uses nothing from <var>Q₂</var>. Their join needs no value from the immediate parent. The dependence of <var>Q₃</var> on <var>Q₀</var> remains.</p>
+      <p>So a skipped level doesn’t require a new domain just because a reference passes through it. The <a href="#meaning">independence rule</a> applies at that boundary while the enclosing rewrite handles <var>x</var>.</p>
+
+      <div class="explorer" id="references">
+        <h3>Which values have to come from outside?</h3>
+        <p>Read the last column from the inside out, starting at <var>Q₃</var>.</p>
+        <div class="presets enhanced" role="group" aria-label="Patterns of outer references" hidden>
+          <button type="button" data-pattern="skip" aria-pressed="true">Skip two</button>
+          <button type="button" data-pattern="adjacent" aria-pressed="false">Adjacent</button>
+          <button type="button" data-pattern="mixed" aria-pressed="false">Mixed</button>
+        </div>
+        <p class="how enhanced" hidden>Choose a pattern or toggle a letter. A check marks a direct use.</p>
+        <table class="scopes">
+          <caption class="sr">Direct references and free columns at each level, from the outermost query to the innermost</caption>
+          <thead><tr><th scope="col">Query</th><th scope="col">Reads here</th><th scope="col">Needs from outside <var>F(Q)</var></th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><var>Q₀</var><small>Defines <var>x</var></small></th><td>None</td><td data-free="0">None</td></tr>
+            <tr><th scope="row"><var>Q₁</var><small>Defines <var>y</var></small></th><td data-reader="1">None</td><td data-free="1"><var>x</var></td></tr>
+            <tr><th scope="row"><var>Q₂</var><small>Defines <var>z</var></small></th><td data-reader="2">None</td><td data-free="2"><var>x</var></td></tr>
+            <tr><th scope="row"><var>Q₃</var><small>Innermost</small></th><td data-reader="3"><var>x</var></td><td data-free="3"><var>x</var></td></tr>
+          </tbody>
+        </table>
+        <div class="finding" role="status" aria-atomic="true">
+          <p id="pattern-reading">Only Q₃ reads x directly. Q₁ and Q₂ both enclose that use. Neither defines x, so both need it from outside.</p>
+        </div>
+        <details class="calculation enhanced" hidden>
+          <summary>How each set was computed</summary>
+          <ol id="sets" reversed start="3"></ol>
+        </details>
+      </div>
+
+      <h3>Why the last column works</h3>
+      <p>Apply the <a href="#free-rule">free-variable rule</a> one level at a time. Start with the inner query’s needs. Remove the columns the current level defines. Add any outer columns this level reads directly. A column needed for both reasons appears just once in the set.</p>
+      <p>In the mixed pattern, <var>Q₃</var> reads <var>x</var> and <var>z</var>. Its parent <var>Q₂</var> supplies <var>z</var> and reads <var>y</var> itself. That leaves <strong><var>x</var> and <var>y</var></strong> free in <var>Q₂</var>. One comes from deeper in the query. The other comes from this level.</p>
+      <p>The free variables describe what a whole expression needs. The direct uses tell the optimizer which operators have to change.</p>
+      <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=2">Formalization §2 · Free variables</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=8">Algorithm §3.1 · Finding the supplying join</a></p>
+    </section>
+
+    <section id="mixed">
+      <p class="eyebrow">10 · A symbolic derivation</p>
+      <h2>Follow the mixed case down and back up</h2>
+      <p>The innermost query now needs two values, one from the outermost query and one from its immediate parent. The following derivation always uses this mixed pattern.</p>
+      <p>Each query contributes one column. The three dependent joins pair rows without any additional test. Keeping all four columns lets us check the multiplicity of any result.</p>
+
+      <ol class="chain">
+        <li><b>Q₀</b><span><var>X</var> supplies <var>x</var>.</span></li>
+        <li><b>Q₁</b><span><var>Y[x]</var> supplies <var>y</var> using <var>x</var>.</span></li>
+        <li><b>Q₂</b><span><var>Z[y]</var> supplies <var>z</var> using <var>y</var>.</span></li>
+        <li><b>Q₃</b><span><var>W[x, z]</var> returns <var>w</var> using <var>x</var> and <var>z</var>.</span></li>
+      </ol>
+
+      <p><var>Q₂</var> needs <var>y</var> for its own calculation and <var>x</var> for the query inside it. Yet the innermost calculation can leave <var>y</var> out. Where does <var>y</var> go?</p>
+      <p>Each column has a fixed position in the drawings. Watch the gap where <var>y</var> disappears. The subscripts identify the query level.</p>
+      <dl class="trace-key">
+        <div><dt>D</dt><dd>Distinct bindings</dd></div>
+        <div><dt>P</dt><dd>Rows kept for joining back</dd></div>
+        <div><dt>T</dt><dd>Results with their bindings</dd></div>
+      </dl>
+      <div class="trace" id="trace">
+        <div class="trace-controls" hidden>
+          <button type="button" id="previous" aria-label="Previous transformation">←</button>
+          <label><span class="sr">Transformation</span><select id="stage"></select></label>
+          <button type="button" id="next" aria-label="Next transformation">→</button>
+        </div>
+        <div class="trace-steps" aria-live="polite" aria-atomic="false">
+          <section class="step" id="binding-1" data-label="Keep x">
+            <h3>Keep the outer rows</h3>
+            <!-- figure:down-1 -->
+        <img width="336" height="228" alt="X retains every occurrence of x. D₁ has distinct x values." src="003_top_down_decorrelation/down-1.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/down-1.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/down-1@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for down-1.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="336" height="228" viewBox="0 0 336 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;X retains every occurrence of x. D₁ has distinct x values.&lt;/title&gt;
+&lt;rect x="0" y="0" width="336" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="5" y="30" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="60" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;X&lt;/text&gt;
+&lt;rect x="87" y="36" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="59" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;path d="M43 101v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="119" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Distinct x&lt;/text&gt;
+&lt;rect x="5" y="150" width="326" height="46" rx="8" fill="#e1f2e6" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="43" y="180" text-anchor="middle" font-size="20" font-weight="700" fill="#11604c"&gt;D₁&lt;/text&gt;
+&lt;rect x="87" y="156" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="179" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:down-1 -->
+            <p><var>X</var> may contain many copies of an <var>x</var>. Keep them all on the left. The whole of <var>Q₁</var> needs only <var>x</var> from outside, so <var>D₁</var> contains one copy of each distinct <var>x</var>.</p>
+          </section>
+          <section class="step" id="binding-2" data-label="Pair x, y">
+            <h3>Which pairs can reach Q₂?</h3>
+            <!-- figure:down-2 -->
+        <img width="336" height="228" alt="Pair D₁ with Y for its x. P₁ keeps all pairs of x and y. D₂ contains distinct pairs." src="003_top_down_decorrelation/down-2.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/down-2.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/down-2@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for down-2.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="336" height="228" viewBox="0 0 336 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Pair D₁ with Y for its x. P₁ keeps all pairs of x and y. D₂ contains distinct pairs.&lt;/title&gt;
+&lt;rect x="0" y="0" width="336" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="5" y="3" width="326" height="46" rx="8" fill="#e1f2e6" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="43" y="33" text-anchor="middle" font-size="20" font-weight="700" fill="#11604c"&gt;D₁&lt;/text&gt;
+&lt;rect x="87" y="9" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;path d="M43 58v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="76" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Pair with Y[x]&lt;/text&gt;
+&lt;rect x="5" y="91" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="121" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;P₁&lt;/text&gt;
+&lt;rect x="87" y="97" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="97" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;path d="M43 146v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="164" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Distinct (x, y)&lt;/text&gt;
+&lt;rect x="5" y="179" width="326" height="46" rx="8" fill="#e1f2e6" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="43" y="209" text-anchor="middle" font-size="20" font-weight="700" fill="#11604c"&gt;D₂&lt;/text&gt;
+&lt;rect x="87" y="185" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="185" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:down-2 -->
+            <p>For each <var>x</var> in <var>D₁</var>, keep the rows of <var>Y[x]</var> beside that <var>x</var>. Call this bag <var>P₁</var>. Every pair in it occurred together. The next domain <var>D₂</var> takes each distinct pair once.</p>
+          </section>
+          <section class="step" id="binding-3" data-label="Set y aside">
+            <h3>Where does y go?</h3>
+            <!-- figure:down-3 -->
+        <img width="336" height="228" alt="Pair D₂ with Z for its y. P₂ keeps x, y and z. Project distinct x and z pairs for D₃. The y column stays in P₂." src="003_top_down_decorrelation/down-3.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/down-3.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/down-3@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for down-3.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="336" height="228" viewBox="0 0 336 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Pair D₂ with Z for its y. P₂ keeps x, y and z. Project distinct x and z pairs for D₃. The y column stays in P₂.&lt;/title&gt;
+&lt;rect x="0" y="0" width="336" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="5" y="3" width="326" height="46" rx="8" fill="#e1f2e6" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="43" y="33" text-anchor="middle" font-size="20" font-weight="700" fill="#11604c"&gt;D₂&lt;/text&gt;
+&lt;rect x="87" y="9" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="9" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;path d="M43 58v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="76" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Pair with Z[y]&lt;/text&gt;
+&lt;rect x="5" y="91" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="121" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;P₂&lt;/text&gt;
+&lt;rect x="87" y="97" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="97" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;rect x="209" y="97" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;path d="M43 146v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="164" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Distinct (x, z)&lt;/text&gt;
+&lt;rect x="5" y="179" width="326" height="46" rx="8" fill="#e1f2e6" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="43" y="209" text-anchor="middle" font-size="20" font-weight="700" fill="#11604c"&gt;D₃&lt;/text&gt;
+&lt;rect x="87" y="185" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="209" y="185" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:down-3 -->
+            <p><var>Z[y]</var> reads only <var>y</var>. Keep <var>x</var> beside each <var>z</var> it produces because <var>W</var> still needs <var>x</var>. The resulting bag <var>P₂</var> contains triples. Take just the distinct <var>(x, z)</var> pairs for <var>D₃</var>. The original <var>y</var> is still in <var>P₂</var>.</p>
+          </section>
+          <section class="step" id="binding-4" data-label="Compute W">
+            <h3>A shared result for each pair</h3>
+            <!-- figure:turn -->
+        <img width="336" height="228" alt="Pair each x and z in D₃ with its result from W. T₃ has x, z and w. No y is needed." src="003_top_down_decorrelation/turn.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/turn.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/turn@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for turn.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="336" height="228" viewBox="0 0 336 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Pair each x and z in D₃ with its result from W. T₃ has x, z and w. No y is needed.&lt;/title&gt;
+&lt;rect x="0" y="0" width="336" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="5" y="30" width="326" height="46" rx="8" fill="#e1f2e6" stroke="#11604c" stroke-width="1.4"/&gt;
+&lt;text x="43" y="60" text-anchor="middle" font-size="20" font-weight="700" fill="#11604c"&gt;D₃&lt;/text&gt;
+&lt;rect x="87" y="36" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="59" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="209" y="36" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="59" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;path d="M43 101v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="119" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Pair with W[x, z]&lt;/text&gt;
+&lt;rect x="5" y="150" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="180" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;T₃&lt;/text&gt;
+&lt;rect x="87" y="156" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="179" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="209" y="156" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="179" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;rect x="270" y="156" width="53" height="34" rx="6" fill="#f0e0fa" stroke="#683881" stroke-width="1.3"/&gt;
+&lt;text x="296" y="179" text-anchor="middle" font-size="21" font-weight="700" fill="#683881"&gt;w&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:turn -->
+            <p>For each pair in <var>D₃</var>, attach its <var>x</var> and <var>z</var> to every row of <var>W[x, z]</var>. Call the result <var>T₃</var>. Several different values of <var>y</var> can lead to this pair. They can share the answer because <var>W</var> can’t tell them apart.</p>
+          </section>
+          <section class="step" id="binding-5" data-label="Recover y">
+            <h3>Join back on x and z</h3>
+            <!-- figure:up-3 -->
+        <img width="336" height="228" alt="Join P₂ to T₃ on x and z. T₂ has all four attributes. Its y comes from P₂." src="003_top_down_decorrelation/up-3.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/up-3.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/up-3@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for up-3.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="336" height="228" viewBox="0 0 336 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Join P₂ to T₃ on x and z. T₂ has all four attributes. Its y comes from P₂.&lt;/title&gt;
+&lt;rect x="0" y="0" width="336" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="5" y="3" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="33" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;P₂&lt;/text&gt;
+&lt;rect x="87" y="9" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="9" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;rect x="209" y="9" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;path d="M43 58v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="76" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Join on x and z with&lt;/text&gt;
+&lt;rect x="5" y="91" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="121" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;T₃&lt;/text&gt;
+&lt;rect x="87" y="97" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="209" y="97" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;rect x="270" y="97" width="53" height="34" rx="6" fill="#f0e0fa" stroke="#683881" stroke-width="1.3"/&gt;
+&lt;text x="296" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#683881"&gt;w&lt;/text&gt;
+&lt;path d="M43 146v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="164" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;One row per match&lt;/text&gt;
+&lt;rect x="5" y="179" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="209" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;T₂&lt;/text&gt;
+&lt;rect x="87" y="185" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="185" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;rect x="209" y="185" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;rect x="270" y="185" width="53" height="34" rx="6" fill="#f0e0fa" stroke="#683881" stroke-width="1.3"/&gt;
+&lt;text x="296" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#683881"&gt;w&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:up-3 -->
+            <p>Join <var>P₂</var> to <var>T₃</var> to get <var>T₂</var>. Each triple in <var>P₂</var> gets the results for its own pair. The <var>y</var> in that triple is now beside each <var>w</var>. If we matched on <var>z</var> alone, a result for one <var>x</var> could reach a row belonging to a different <var>x</var>.</p>
+          </section>
+          <section class="step" id="binding-6" data-label="Join on x, y">
+            <h3>Join back on x and y</h3>
+            <!-- figure:up-2 -->
+        <img width="336" height="228" alt="Join P₁ to T₂ on x and y. T₁ restores the occurrences of each pair and keeps all four attributes." src="003_top_down_decorrelation/up-2.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/up-2.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/up-2@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for up-2.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="336" height="228" viewBox="0 0 336 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Join P₁ to T₂ on x and y. T₁ restores the occurrences of each pair and keeps all four attributes.&lt;/title&gt;
+&lt;rect x="0" y="0" width="336" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="5" y="3" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="33" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;P₁&lt;/text&gt;
+&lt;rect x="87" y="9" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="9" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;path d="M43 58v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="76" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Join on x and y with&lt;/text&gt;
+&lt;rect x="5" y="91" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="121" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;T₂&lt;/text&gt;
+&lt;rect x="87" y="97" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="97" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;rect x="209" y="97" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;rect x="270" y="97" width="53" height="34" rx="6" fill="#f0e0fa" stroke="#683881" stroke-width="1.3"/&gt;
+&lt;text x="296" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#683881"&gt;w&lt;/text&gt;
+&lt;path d="M43 146v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="164" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;One row per match&lt;/text&gt;
+&lt;rect x="5" y="179" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="209" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;T₁&lt;/text&gt;
+&lt;rect x="87" y="185" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="185" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;rect x="209" y="185" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;rect x="270" y="185" width="53" height="34" rx="6" fill="#f0e0fa" stroke="#683881" stroke-width="1.3"/&gt;
+&lt;text x="296" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#683881"&gt;w&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:up-2 -->
+            <p><var>T₂</var> already has all four columns. Joining it to <var>P₁</var> gives <var>T₁</var>. Every occurrence of <var>(x, y)</var> in <var>P₁</var> must get every result for that pair, even when those occurrences look identical.</p>
+          </section>
+          <section class="step" id="binding-7" data-label="Join on x">
+            <h3>Join back on x</h3>
+            <!-- figure:up-1 -->
+        <img width="336" height="228" alt="Join X to T₁ on x. The result has x, y, z and w with every outer occurrence restored." src="003_top_down_decorrelation/up-1.svg" loading="lazy">
+        <details class="files">
+          <summary>SVG source and downloads</summary>
+          <p><a download href="003_top_down_decorrelation/up-1.svg">Download SVG</a> · <a download href="003_top_down_decorrelation/up-1@8x.png">Download 8× PNG</a></p>
+          <pre tabindex="0" role="region" aria-label="Source for up-1.svg"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="336" height="228" viewBox="0 0 336 228" font-family="Arial, Helvetica, sans-serif" role="img"&gt;
+&lt;title&gt;Join X to T₁ on x. The result has x, y, z and w with every outer occurrence restored.&lt;/title&gt;
+&lt;rect x="0" y="0" width="336" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/&gt;
+&lt;rect x="5" y="3" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="33" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;X&lt;/text&gt;
+&lt;rect x="87" y="9" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;path d="M43 58v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="76" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;Join on x with&lt;/text&gt;
+&lt;rect x="5" y="91" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="121" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;T₁&lt;/text&gt;
+&lt;rect x="87" y="97" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="97" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;rect x="209" y="97" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;rect x="270" y="97" width="53" height="34" rx="6" fill="#f0e0fa" stroke="#683881" stroke-width="1.3"/&gt;
+&lt;text x="296" y="120" text-anchor="middle" font-size="21" font-weight="700" fill="#683881"&gt;w&lt;/text&gt;
+&lt;path d="M43 146v23m-6 -6l6 6l6 -6" fill="none" stroke="#11604c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/&gt;
+&lt;text x="86" y="164" text-anchor="start" font-size="17" font-weight="600" fill="#142b3d"&gt;One row per match&lt;/text&gt;
+&lt;rect x="5" y="179" width="326" height="46" rx="8" fill="#ffffff" stroke="#b4c9c4" stroke-width="1.4"/&gt;
+&lt;text x="43" y="209" text-anchor="middle" font-size="20" font-weight="700" fill="#142b3d"&gt;Result&lt;/text&gt;
+&lt;rect x="87" y="185" width="53" height="34" rx="6" fill="#d3efde" stroke="#11604c" stroke-width="1.3"/&gt;
+&lt;text x="113" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#11604c"&gt;x&lt;/text&gt;
+&lt;rect x="148" y="185" width="53" height="34" rx="6" fill="#fce5cf" stroke="#85380f" stroke-width="1.3"/&gt;
+&lt;text x="174" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#85380f"&gt;y&lt;/text&gt;
+&lt;rect x="209" y="185" width="53" height="34" rx="6" fill="#dceafc" stroke="#194e88" stroke-width="1.3"/&gt;
+&lt;text x="235" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#194e88"&gt;z&lt;/text&gt;
+&lt;rect x="270" y="185" width="53" height="34" rx="6" fill="#f0e0fa" stroke="#683881" stroke-width="1.3"/&gt;
+&lt;text x="296" y="208" text-anchor="middle" font-size="21" font-weight="700" fill="#683881"&gt;w&lt;/text&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+        <!-- /figure:up-1 -->
+            <p><var>D₁</var> had one copy of each <var>x</var>. The original <var>X</var> has every occurrence. Joining <var>X</var> to <var>T₁</var> gives each one the whole result for its <var>x</var>. The private copies of the binding columns can now go.</p>
+          </section>
+        </div>
+        <p class="trace-end" hidden><a href="#binding-1">Return to the first step</a></p>
+      </div>
+
+      <h3 id="eliminate">Where does the last dependency go?</h3>
+      <p>The brackets in <var>W[x, z]</var> describe the answer we need. They leave open how to produce it. To finish the derivation, suppose each inner expression is a filter on an independent input.</p>
+      <p>Call those inputs <var>Y₀</var>, <var>Z₀</var> and <var>W₀</var>. Use <var>p</var>, <var>q</var> and <var>s</var> for the original tests. Each test receives its outer values as columns of the domain on the left. Its other values come from the independent input on the right.</p>
+      <div class="ordinary">
+        <div><code>P₁ = Join(D₁, Y₀, p)</code><span>Test <var>p(x, y)</var> on each pair.</span></div>
+        <div><code>P₂ = Join(D₂, Z₀, q)</code><span>Test <var>q(y, z)</var>. Keep <var>x</var> from <var>D₂</var>.</span></div>
+        <div><code>T₃ = Join(D₃, W₀, s)</code><span>Test <var>s(x, z, w)</var>. Neither input needs <var>y</var>.</span></div>
+      </div>
+      <p>Each line uses the <a href="#laws">selection law</a>. Move the test above the pairing, then make it the join condition. Both inputs can produce their own rows. The joins back were ordinary already. No dependent join remains.</p>
+      <p>If any input has a more complex expression, keep applying the relevant operator laws. Its free variables still determine the binding attributes. Its rows determine the combinations of values.</p>
+
+      <h3>Count one output tuple</h3>
+      <p>Choose any possible output <var>(x, y, z, w)</var>. Its count in the original query is the product of four counts.</p>
+      <ol class="counts">
+        <li>Copies of <var>x</var> in <var>X</var></li>
+        <li>Copies of <var>y</var> in <var>Y[x]</var></li>
+        <li>Copies of <var>z</var> in <var>Z[y]</var></li>
+        <li>Copies of <var>w</var> in <var>W[x, z]</var></li>
+      </ol>
+      <p>Start with the copies of <var>w</var> in <var>T₃</var>. Joining to <var>P₂</var> multiplies that count by the copies of <var>z</var>. Joining to <var>P₁</var> restores the copies of <var>y</var>. The final join restores the copies of <var>x</var>. Each factor appears once. A zero anywhere gives zero.</p>
+      <p>The reference to <var>x</var> skipped two intervening queries. The reference to <var>z</var> came straight from the parent. Both were just attributes of the last binding.</p>
+      <p class="ref"><a href="#references">Change the pattern of references</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=12">Neumann’s nested derivation · pp. 12–14</a></p>
+    </section>
+
+    <section id="limits">
+      <p class="eyebrow">11 · Assumptions</p>
+      <h2>What else does SQL require?</h2>
+      <p>The proof assumes each expression returns a bag determined by its inputs. To use it for SQL, we have to model the rows the language requires, the errors it can raise and the guarantees the input actually provides.</p>
+
+      <h3>An empty input can still produce a row</h3>
+      <p>An aggregate computes a value from a collection of rows. Ordinary grouping produces a result for each group present in the input. A SQL aggregate without a <code>GROUP BY</code> produces one row even for an empty input, before any later filter.</p>
+      <p>A <strong>grouping set</strong> specifies which columns define a group. An empty grouping set puts the entire input in one group and has the same obligation to return a row.</p>
+      <p>If a binding has no input rows, grouping by the binding alone produces no group for it. A left outer join from the domain to the grouped results preserves every binding, including those with no match.</p>
+      <p>Recovering the row is half the job. Its values must be the aggregate’s results on empty input. <code>COUNT(*)</code> gives zero and <code>SUM</code> gives NULL. A row added to preserve the binding must never count as a real input row.</p>
+
+      <h3>Some operations see an entire partition</h3>
+      <p>A window function computes a value for each row while looking at a group of related rows, its <strong>partition</strong>. Add the binding to the partition attributes. Otherwise a row from a different evaluation could affect the result.</p>
+      <p>An <strong>offset</strong> skips some initial rows and a <strong>limit</strong> caps how many remain in the result. For an ordered input, both apply separately to each binding. Assign consecutive row numbers separately within each binding, using the original ordering. Keep the requested positions in each partition. A single limit over the combined input would answer a different question.</p>
+
+      <h3 id="observations">What can a caller observe?</h3>
+      <p>A <strong>scalar subquery</strong> is a one-column query used where SQL expects a single value. Zero rows give NULL. More than one row must raise a cardinality error, meaning too many rows. A rewrite that returns all the matching pairs has yet to enforce that promise.</p>
+      <p>A <strong>volatile expression</strong> can give a different answer on each evaluation even with unchanged inputs. Sharing one result among equal bindings can then change the answer.</p>
+      <p>Giving each outer occurrence a distinct identifier would keep those occurrences separate. The engine would still have to preserve which evaluations actually take place. Computing even one extra answer could trigger an error the original query would never reach.</p>
+      <p>Counting rows alone cannot establish how often an effect may occur or when an error must be raised. An engine has to check those conditions separately.</p>
+      <p class="ref"><a href="https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-GROUPING-SETS">PostgreSQL · Grouping sets</a> <a href="https://www.postgresql.org/docs/current/functions-aggregate.html">Empty aggregates</a> <a href="https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-SCALAR-SUBQUERIES">Scalar subqueries</a> <a href="https://www.postgresql.org/docs/current/xfunc-volatility.html">Volatility</a></p>
+
+      <h3 id="reuse">Can both uses of the input see the same rows?</h3>
+      <p>The domain theorem uses <var>L</var> twice. In algebra, both occurrences denote the same bag. If an engine obtains the domain from one read and sees a new binding on a second read, the join back can lose the new row. Its binding has no answer.</p>
+      <p>Reading twice works when both uses see the same bag and repeating the work has no observable effects. If the source allows only one read, an engine could retain the original rows and use them again.</p>
+      <p>A plan that waits for the <em>complete</em> domain before proceeding also needs to know when it has seen every binding. A finite input gives it an end point. On an unending input, waiting for the last row can block forever. This constraint belongs to that way of executing the rewrite.</p>
+      <details class="note">
+        <summary>Does the domain have to be a temporary table?</summary>
+        <p>The domain is a relation. We can define it by projection. The dependent join is an operation. Neither definition tells an engine where to store rows.</p>
+        <p>An engine might store rows in memory or on disk. The <a href="#walk">substitution rule</a> can sometimes avoid constructing a separate domain entirely.</p>
+        <p>A <strong>common table expression</strong> gives a name to a query so that other parts of the statement can refer to it. Multiple readers can share one producer. Section 4.3 of the algorithm paper describes how to rewrite the producer once and give each reader its own names for the binding columns.</p>
+      </details>
+      <details class="note">
+        <summary>What changes for recursion or a full outer join?</summary>
+        <p>A recursive expression feeds results back into another iteration. The binding must travel with the starting rows and through each iteration. A reference to earlier results then sees the rows for its own binding.</p>
+        <p>A full outer join can preserve unmatched rows on either side. A binding column from one fixed side can disappear on such a row. The representative must come from a side that survived. If a subquery in the join condition uses both inputs, the condition itself may require combinations from both sides.</p>
+      </details>
+      <p class="ref"><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=15">Algorithm §3.3 · Grouping and windows</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=16">§§4.1–4.3 · Joins, recursion and sharing</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=19">§4.4 · Ordered limits</a></p>
+    </section>
+
+    <section id="papers">
+      <p class="eyebrow">12 · Sources</p>
+      <h2>The two papers fit together</h2>
+      <p>Thomas Neumann gives the algorithm and its proof in separate papers. The equations here use <code>Apply</code> for the dependent join and <var>R[d]</var> for binding. The four-level derivation and diagrams illustrate the laws. The discussion of repeated reads and evaluation counts explains additional conditions an engine has to consider.</p>
+      <div class="publication">
+        <span class="formula-label">Thomas Neumann · Formalization · v2</span>
+        <h3><a href="https://arxiv.org/pdf/2412.04294v2#page=1">A Formalization of Top-Down Unnesting</a></h3>
+        <p><a href="https://arxiv.org/pdf/2412.04294v2#page=3">Equation 11</a> gives the multiplicity of a dependent join. <a href="https://arxiv.org/pdf/2412.04294v2#page=5">Theorem 4.1</a> explains where the distinct domain comes from. <a href="https://arxiv.org/pdf/2412.04294v2#page=12">Lemma 4.18</a> is the step that makes the same reasoning work again inside a dependency.</p>
+      </div>
+      <div class="publication">
+        <span class="formula-label">Thomas Neumann · BTW 2025</span>
+        <h3><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=1">Improving Unnesting of Complex Queries</a></h3>
+        <p><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=6">Section 2.3</a> explains the cost of forming independent domains. <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=8">Section 3</a> turns the algebra into a traversal. <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=16">Section 4</a> extends it to more complex SQL.</p>
+      </div>
+      <p class="conclusion">Fix one binding. Does each possible answer row occur exactly as many times as it did before the rewrite? If that holds for every binding, the domain theorem gives each occurrence of each outer row its own copy of the answer. The same argument works at any depth.</p>
+      <nav class="related" aria-label="Companion explainers">
+        <a href="002_how_decorrelation_works.html#rewrite">Follow a SQL rewrite in DataFusion</a>
+        <a href="001_neumann_subquery_correlation.html#code-walkthrough">See how the draft implements it</a>
+      </nav>
+    </section>
+    </article>
+  </div>
+</main>
+<footer class="wrap">
+  <a href="#start">Back to the beginning ↑</a>
+  <a href="https://github.com/corasaurus-hex/pr-explainers">Source on GitHub</a>
+</footer>
+
+<dialog id="notation" aria-labelledby="key-title">
+  <div class="dialog-head"><h2 id="key-title">Notation</h2><form method="dialog"><button autofocus>Close</button></form></div>
+  <dl class="key-list">
+    <div><dt><var>t, ℓ, r</var></dt><dd>A tuple (one row), a left tuple and a right tuple.</dd></div>
+    <div><dt><var>m<sub>R</sub>(t)</var></dt><dd>The multiplicity of <var>t</var> in <var>R</var>. A bag permits repeats. A set has at most one copy.</dd></div>
+    <div><dt><var>A(R)</var></dt><dd>The attributes (columns) that <var>R</var> produces.</dd></div>
+    <div><dt><var>F(R)</var></dt><dd>Free variables. Attributes used inside <var>R</var> and defined outside it.</dd></div>
+    <div><dt><var>R[d]</var></dt><dd>The result with values from the binding <var>d</var> supplied to the free variables.</dd></div>
+    <div><dt><code>Apply(L, R)</code></dt><dd>The dependent join. Each left occurrence pairs with the right rows for its binding.</dd></div>
+    <div><dt><var>K</var></dt><dd>Binding attributes. <var>A(L) ∩ F(R)</var> means the names in both sets.</dd></div>
+    <div><dt><var>D = Π<sub>K</sub>(L)</var></dt><dd>The domain. Project <var>L</var> onto <var>K</var> and keep each distinct tuple once.</dd></div>
+    <div><dt><var>⋈<sub>K</sub></var></dt><dd>An ordinary join that matches every binding attribute and keeps one copy of each matched column.</dd></div>
+    <div><dt><var>p</var></dt><dd>A predicate. <code>Filter(p, T)</code> keeps rows that pass it. <code>Join(L, T, p)</code> keeps pairs that pass it.</dd></div>
+    <div><dt><var>G ∪ K</var></dt><dd>The union of two sets. Here it combines the original grouping attributes with the binding attributes.</dd></div>
+    <div><dt><var>F(R) ∖ A(M)</var></dt><dd>Set difference. The attributes <var>R</var> needs from outside after removing the ones <var>M</var> supplies.</dd></div>
+    <div><dt><var>M[d]</var></dt><dd>The middle input for binding <var>d</var>. Its tuple <var>u</var> supplies the nearer values in <var>R[d, u]</var>.</dd></div>
+    <div><dt><var>Q, P, T</var></dt><dd>In the derivation, <var>Q</var> is a query level. <var>P</var> keeps the bag for joining back. <var>T</var> holds results with their binding.</dd></div>
+  </dl>
+</dialog>
+</body>
+</html>

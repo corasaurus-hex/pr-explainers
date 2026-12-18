@@ -19,6 +19,12 @@
     <p>Two exams tie for Ada’s lowest grade. Can we find her minimum once and still keep both exams? Step through the plan and watch what happens to the rows.</p>
   </a>
   <p class="directory-links"><a href="apache/datafusion/002_how_decorrelation_works.html#filter">Move a filter</a> · <a href="apache/datafusion/002_how_decorrelation_works.html#rewrite">Rewrite the minimum query</a> · <a href="apache/datafusion/002_how_decorrelation_works.html#volatility">When does sharing change the answer?</a> · <a href="apache/datafusion/002_how_decorrelation_works.html#try-1">Run SQL in DataFusion</a></p>
+  <a class="entry" href="apache/datafusion/003_top_down_decorrelation.html">
+    <span class="eyebrow">Apache DataFusion · Theory</span>
+    <h2>Why top-down decorrelation works</h2>
+    <p>Can we remove a subquery’s dependence on an outer query and still preserve every duplicate? Build the proof from a single filter to joins nested at any depth.</p>
+  </a>
+  <p class="directory-links"><a href="apache/datafusion/003_top_down_decorrelation.html#simple">Prove the filter rewrite</a> · <a href="apache/datafusion/003_top_down_decorrelation.html#domain">The domain theorem</a> · <a href="apache/datafusion/003_top_down_decorrelation.html#properties">Which properties matter?</a> · <a href="apache/datafusion/003_top_down_decorrelation.html#references">Change the references</a> · <a href="apache/datafusion/003_top_down_decorrelation.html#mixed">Follow a mixed binding</a></p>
   <a class="entry" href="apache/datafusion/001_neumann_subquery_correlation.html">
     <span class="eyebrow">Apache DataFusion · Implementation guide</span>
     <h2>Top-down decorrelation</h2>

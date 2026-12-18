@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="228" viewBox="0 0 400 228" font-family="Arial, Helvetica, sans-serif" role="img">
+<title>Two grids with four distinct x values and four distinct y values. Only the four diagonal pairs occur. The product adds the twelve hatched pairs off the diagonal.</title>
+<rect x="0" y="0" width="400" height="228" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/>
+<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#fff0df"/><path d="M-2 2L2-2M0 7L7 0M5 9L9 5" stroke="#b6612a" stroke-width="1.2"/></pattern></defs>
+<text x="97" y="22" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d">Joint projection</text>
+<text x="63" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₁</text>
+<text x="27" y="80" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₁</text>
+<rect x="49" y="60" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<rect x="49" y="93" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="49" y="126" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="49" y="159" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<text x="96" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₂</text>
+<text x="27" y="113" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₂</text>
+<rect x="82" y="60" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="82" y="93" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<rect x="82" y="126" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="82" y="159" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<text x="129" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₃</text>
+<text x="27" y="146" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₃</text>
+<rect x="115" y="60" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="115" y="93" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="115" y="126" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<rect x="115" y="159" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<text x="162" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₄</text>
+<text x="27" y="179" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₄</text>
+<rect x="148" y="60" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="148" y="93" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="148" y="126" width="29" height="29" rx="4" fill="#ffffff" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="148" y="159" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<text x="97" y="216" text-anchor="middle" font-size="16" font-weight="700" fill="#142b3d">4 reachable pairs</text>
+<text x="297" y="22" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d">Cross product</text>
+<text x="263" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₁</text>
+<text x="227" y="80" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₁</text>
+<rect x="249" y="60" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<rect x="249" y="93" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="249" y="126" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="249" y="159" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<text x="296" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₂</text>
+<text x="227" y="113" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₂</text>
+<rect x="282" y="60" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="282" y="93" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<rect x="282" y="126" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="282" y="159" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<text x="329" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₃</text>
+<text x="227" y="146" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₃</text>
+<rect x="315" y="60" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="315" y="93" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="315" y="126" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<rect x="315" y="159" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<text x="362" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">y₄</text>
+<text x="227" y="179" text-anchor="middle" font-size="17" font-weight="700" fill="#425b69">x₄</text>
+<rect x="348" y="60" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="348" y="93" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="348" y="126" width="29" height="29" rx="4" fill="url(#hatch)" stroke="#b4c9c4" stroke-width="1"/>
+<rect x="348" y="159" width="29" height="29" rx="4" fill="#11604c" stroke="none" stroke-width="1"/>
+<text x="297" y="216" text-anchor="middle" font-size="16" font-weight="700" fill="#142b3d">4 reachable + 12 extra</text>
+</svg>

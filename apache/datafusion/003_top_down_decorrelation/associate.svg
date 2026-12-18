@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="224" viewBox="0 0 384 224" font-family="Arial, Helvetica, sans-serif" role="img">
+<title>In the nested tree the join with R has M on its left. In the regrouped tree that join has Apply(D, M) on its left.</title>
+<rect x="0" y="0" width="384" height="224" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/>
+<text x="94" y="24" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d">Nested</text>
+<text x="290" y="24" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d">Regrouped</text>
+<path d="M192 8V220" fill="none" stroke="#b4c9c4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33 169V129L86 71L121 115" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 169L121 139L152 169" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="49" y="38" width="74" height="34" rx="17" fill="#ffffff" stroke="#142b3d" stroke-width="1.4"/>
+<text x="86" y="61" text-anchor="middle" font-size="17" font-weight="700" fill="#142b3d">Apply</text>
+<rect x="84" y="107" width="74" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/>
+<text x="121" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">Apply</text>
+<rect x="11" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="33" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">D</text>
+<rect x="68" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="90" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">M</text>
+<rect x="130" y="169" width="44" height="37" rx="8" fill="#e1f2e6" stroke="none" stroke-width="1.4"/>
+<text x="152" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#11604c">R</text>
+<path d="M351 169V129L298 71L263 115" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M294 169L263 139L232 169" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="261" y="38" width="74" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/>
+<text x="298" y="61" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">Apply</text>
+<rect x="226" y="107" width="74" height="34" rx="17" fill="#ffffff" stroke="#142b3d" stroke-width="1.4"/>
+<text x="263" y="130" text-anchor="middle" font-size="17" font-weight="700" fill="#142b3d">Apply</text>
+<rect x="329" y="169" width="44" height="37" rx="8" fill="#e1f2e6" stroke="none" stroke-width="1.4"/>
+<text x="351" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#11604c">R</text>
+<rect x="272" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="294" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">M</text>
+<rect x="210" y="169" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="232" y="194" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">D</text>
+</svg>

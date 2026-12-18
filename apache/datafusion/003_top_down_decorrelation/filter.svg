@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="224" viewBox="0 0 384 224" font-family="Arial, Helvetica, sans-serif" role="img">
+<title>Before the rewrite, Apply pairs L with a filter over T. After the rewrite, the ordinary join of L and T tests the same predicate p.</title>
+<rect x="0" y="0" width="384" height="224" rx="0" fill="#f5f8f5" stroke="none" stroke-width="1.4"/>
+<text x="94" y="25" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d">Dependent</text>
+<text x="290" y="25" text-anchor="middle" font-size="18" font-weight="700" fill="#142b3d">Ordinary</text>
+<path d="M192 8V220" fill="none" stroke="#b4c9c4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M42 166V116L87 69L133 116V166" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M240 166V116L289 69L338 116V166" fill="none" stroke="#425b69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="50" y="39" width="74" height="34" rx="17" fill="#ffffff" stroke="#142b3d" stroke-width="1.4"/>
+<text x="87" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#142b3d">Apply</text>
+<rect x="90" y="99" width="86" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/>
+<text x="133" y="122" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">Filter p</text>
+<rect x="234" y="39" width="110" height="34" rx="17" fill="#11604c" stroke="#11604c" stroke-width="1.4"/>
+<text x="289" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">Join on p</text>
+<rect x="20" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="42" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">L</text>
+<rect x="111" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="133" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">T</text>
+<rect x="218" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="240" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">L</text>
+<rect x="316" y="166" width="44" height="37" rx="8" fill="#ecf0f4" stroke="none" stroke-width="1.4"/>
+<text x="338" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#142b3d">T</text>
+</svg>

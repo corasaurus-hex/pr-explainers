@@ -4,11 +4,26 @@ Interactive design walkthroughs for open-source pull requests.
 
 [How a subquery becomes a join](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html) starts with three students and four exams. [Move the filter](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#filter) before [working through the minimum query](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#rewrite). The [two recorded plans](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#evidence) show which rewrites the draft used.
 
+[Why top-down decorrelation works](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/003_top_down_decorrelation.html) builds the proof from [a single filter](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/003_top_down_decorrelation.html#simple) to [arbitrarily nested joins](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/003_top_down_decorrelation.html#nesting). After the proof, [change which levels read each column](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/003_top_down_decorrelation.html#references) or [follow the mixed case](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/003_top_down_decorrelation.html#mixed) through seven steps.
+
 [DataFusion top-down decorrelation](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html) · [What changed in the branch](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#breakdown)
 
 Each explainer lives at `<upstream-org>/<upstream-repo>/<number>_<name>.html`. Its assets live in the sibling directory with the same name, minus the extension. GitHub Pages publishes the `main` branch from the repository root.
 
 For a local preview, run `python3 -m http.server 8000 --bind 127.0.0.1` at the repository root. Open [the directory](http://127.0.0.1:8000/) and choose a guide. The plan viewer fetches JSON over HTTP.
+
+## Check the theory explainer
+
+With uv and librsvg’s `rsvg-convert` installed, run `uv run apache/datafusion/003_top_down_decorrelation/draw.py`. It writes the SVG diagrams, renders the PNGs at eight times the SVG dimensions and updates the source blocks in the article.
+
+The four levels allow six possible references to outer columns. The check below tries all 64 combinations in Chromium. It traces each reference back to its definition and compares that path with the free variables shown on the page.
+
+```sh
+uvx --from playwright==1.64.0 playwright install chromium
+uv run apache/datafusion/003_top_down_decorrelation/check.py
+```
+
+For each combination, the script uses the displayed free variables to build domains for 128 small inputs. It compares every result row and its multiplicity with direct nested evaluation. These 8,192 comparisons exercise the algebra in the article. The DataFusion playground has its own checks below.
 
 ## Run the examples in a browser
 
