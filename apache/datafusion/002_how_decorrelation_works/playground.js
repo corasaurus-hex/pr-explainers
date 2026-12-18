@@ -76,8 +76,12 @@ function showLogical() {
   } else if (answer.optimized && stages.length > 1) {
     stages.at(-1)[0] = 'Final · ' + stages.at(-1)[0];
   }
+  if (!answer.optimized) {
+    results.append(el('p', 'Planning stopped before DataFusion produced an optimized plan. The error follows the available plan steps.', 'lab-warning'));
+  }
   if (stages.length === 1) {
-    results.append(el('p', 'The optimizer left the plan text unchanged.'), codeBlock(stages[0][1]));
+    const label = answer.optimized ? 'The optimizer left the plan text unchanged.' : stages[0][0];
+    results.append(el('p', label), codeBlock(stages[0][1]));
     return;
   }
   const steps = el('div', null, 'lab-steps');
@@ -137,7 +141,11 @@ function render() {
   results.replaceChildren();
   if (!answer) return;
   if (view === 'rows' && answer.rows) return showRows();
-  if (view === 'logical' && answer.stages?.length) return showLogical();
+  if (view === 'logical' && answer.stages?.length) {
+    showLogical();
+    if (!answer.optimized) results.append(el('p', 'Planning error'), codeBlock(answer.error));
+    return;
+  }
   if (view === 'physical' && answer.physical) {
     results.append(el('p', 'These are the operators DataFusion selected to run your query.'), codeBlock(answer.physical));
     return;

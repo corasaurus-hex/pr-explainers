@@ -2,6 +2,7 @@
 
 use datafusion::arrow::array::Array;
 use datafusion::arrow::util::display::array_value_to_string;
+use datafusion::common::display::PlanType;
 use datafusion::common::{DataFusionError, Result};
 use datafusion::execution::{
     context::SQLOptions,
@@ -74,9 +75,28 @@ async fn query(sql: &str, top_down: Option<bool>, dialect: &str, output: &mut Va
     let explain = LogicalPlanBuilder::from(plan)
         .explain(true, false)?
         .build()?;
-    let LogicalPlan::Explain(explain) = state.optimize(&explain)? else {
+    let LogicalPlan::Explain(mut explain) = state.optimize(&explain)? else {
         return Err(DataFusionError::Internal("Expected an explain plan".into()));
     };
+    // On failure EXPLAIN puts the error in its last entry, with the error's
+    // context in the rule name. Only earlier entries are actual plans.
+    if !explain.logical_optimization_succeeded {
+        let failure = explain.stringified_plans.pop().ok_or_else(|| {
+            DataFusionError::Internal("No diagnostic for failed optimization".into())
+        })?;
+        let message = match failure.plan_type {
+            PlanType::AnalyzedLogicalPlan {
+                analyzer_name: context,
+            }
+            | PlanType::OptimizedLogicalPlan {
+                optimizer_name: context,
+            } => {
+                format!("{context}\ncaused by\n{}", failure.plan)
+            }
+            _ => failure.plan.to_string(),
+        };
+        output["error"] = json!(message);
+    }
     let mut stages = vec![];
     let mut previous = None;
     for stage in &explain.stringified_plans {
@@ -88,15 +108,13 @@ async fn query(sql: &str, top_down: Option<bool>, dialect: &str, output: &mut Va
     }
     output["stages"] = Value::Array(stages);
     if !explain.logical_optimization_succeeded {
-        return Err(DataFusionError::Plan(
-            previous.unwrap_or("Optimization failed").into(),
-        ));
+        return Ok(());
     }
     output["optimized"] = json!(explain.plan.display_indent().to_string());
     match plan_to_sql(&explain.plan) {
         Ok(statement) => {
             // A SQL rendering may reference an internal alias or use syntax
-            // the default parser rejects. Keep that separate from execution.
+            // the selected parser rejects. Keep that separate from execution.
             let generated = statement.to_string();
             let check = async {
                 let plan = state.create_logical_plan(&generated).await?;

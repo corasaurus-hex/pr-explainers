@@ -59,6 +59,19 @@ def check_editor(page):
         if cells != ["NULL", "", "NULL", "9007199254740993"]:
             raise ValueError(f"Preview changed in {mode}: {cells}")
 
+    page.locator("#lab-example").select_option("46")
+    page.locator('[data-engine="base"]').click()
+    page.locator('[data-view="logical"]').click()
+    page.locator("#lab-results .lab-warning").wait_for()
+    plans = page.locator("#lab-results pre").all_text_contents()
+    if (
+        len(plans) != 2
+        or "outer_ref(s.id)" not in plans[0]
+        or "caused by" not in plans[1]
+    ):
+        raise ValueError("Expected the plan and analyzer error to be separate")
+
+    page.locator('[data-engine="on"]').click()
     page.locator("#lab-example").select_option("19")
     page.locator('[data-view="sql"]').click()
     page.locator("#lab-postgres").check()
