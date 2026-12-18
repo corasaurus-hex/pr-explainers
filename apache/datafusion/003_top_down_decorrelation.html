@@ -83,10 +83,11 @@
       <p>In the papers, a row is a <strong>tuple</strong> and a named column is an <strong>attribute</strong>. A tuple’s <strong>multiplicity</strong> is the number of times it appears in a relation. If the tuple is absent, its multiplicity is zero.</p>
       <p>For now, assume each calculation succeeds and the same inputs always give the same answer. Only the returned rows matter. We’ll come back to <a href="#observations">errors and calculations whose results can change between runs</a>.</p>
 
-      <h3 id="why-notation">Why introduce notation?</h3>
-      <p>When we compare two versions of a query, we’ll often have several rows, tables and counts to keep track of at once. Phrases like “that row” and “the result” quickly get ambiguous.</p>
-      <p>Let’s give each row, table or count we need to follow a short name. These names and symbols are our <strong>notation</strong>. They let us put two versions side by side and point to exactly what changed.</p>
-      <p>Let’s define our first bit of notation for multiplicity. We need to say both <em>which tuple</em> we’re counting and <em>where</em> we’re counting it.</p>
+      <h3 id="why-notation">Counting the same row in two results</h3>
+      <p>In our example, one row appeared twice before the rewrite and once after. We spotted the missing copy by comparing that row’s multiplicity in the two results.</p>
+      <p>We’ll make this comparison throughout the proof. As the queries get longer, we’ll have more rows and tables to keep track of. Phrases like “that row” and “the result” will get harder to follow.</p>
+      <p>Let’s give each row and table we want to follow a short name. Those names and the symbols we use with them are our <strong>notation</strong>.</p>
+      <p>For multiplicity, our notation needs to tell us both <em>which tuple</em> we’re counting and <em>where</em> we’re counting it.</p>
       <p>We’ll call the tuple <var>t</var> and the original expression <var>R</var>. Now we can use <var>m<sub>R</sub>(t)</var> as shorthand for “the number of times <var>t</var> appears in the result of <var>R</var>.”</p>
       <p>The <var>m</var> stands for multiplicity. The small <var>R</var> below it is a <strong>subscript</strong>. Here it tells us which result to look in.</p>
       <p>For the rewritten expression, let’s use <var>S</var>. We want to count the <em>same</em> tuple in a different result, so we change just the subscript.</p>
