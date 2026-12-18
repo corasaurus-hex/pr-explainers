@@ -10,13 +10,39 @@ Each explainer lives at `<upstream-org>/<upstream-repo>/<number>_<name>.html`. I
 
 For a local preview, run `python3 -m http.server 8000 --bind 127.0.0.1` at the repository root. Open [the directory](http://127.0.0.1:8000/) and choose a guide. The plan viewer fetches JSON over HTTP.
 
+## Run the examples in a browser
+
+[Try the first query](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-1) or [inspect the tied grades](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-14). Choose any of the 47 examples, edit its SQL and run it again. Switching builds reruns the text in the editor.
+
+- **PR base** runs [Apache DataFusion 5a5cc80d8](https://github.com/apache/datafusion/tree/5a5cc80d80bdf52047da8c3224df406440a90377), the upstream commit where the draft and main diverged.
+- **Draft · off** and **Draft · on** run [the same draft revision](https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56). Only `datafusion.optimizer.enable_top_down_decorrelation` changes.
+
+Each build downloads on first use. Queries run in a Web Worker with an in-memory copy of the example tables. The editor accepts one read-only statement at a time. Edits stay in the tab. A link shares the starting example, build, optimizer setting and SQL dialect.
+
+[The Rust wrapper](apache/datafusion/002_how_decorrelation_works/engine/engine.rs) uses DataFusion’s verbose explain path to capture changes to the logical plan. It executes the optimized plan and displays up to 200 rows. It also asks DataFusion to turn the optimized plan back into SQL and plan that SQL again. A successful planning check alone cannot establish that two queries return the same rows.
+
+Try [example 19](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-19). Open **Generated SQL** and look for `AS MATERIALIZED`. The original query finds three rows. DataFusion’s default parser rejects the SQL it wrote for that plan. Turn on **PostgreSQL syntax** and choose **Edit the generated SQL**. Run it to check that both of Ada’s exams still appear.
+
 ## Reproducing the student examples
 
-Run [the SQL file](apache/datafusion/002_how_decorrelation_works/examples.sql) in a fresh DataFusion session at [ae09b2e37](https://github.com/corasaurus-hex/datafusion/tree/ae09b2e37b2f28d6530c88e3487b43143183e214). It enables top-down decorrelation and sets one target partition. The queries include deliberate counterexamples. The last query must report a scalar cardinality error.
+Run [the SQL file](apache/datafusion/002_how_decorrelation_works/examples.sql) in a fresh DataFusion session at [050179fd8](https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56). It enables top-down decorrelation and sets one target partition. The queries include deliberate counterexamples. The last query must report a scalar cardinality error.
 
 Compare rows and duplicate counts with [the recorded results](apache/datafusion/002_how_decorrelation_works/runs.txt). To reproduce a plan, prefix its query with `EXPLAIN VERBOSE` after running the setup. The drawings show equivalent transformations. The recordings show the plan stages DataFusion emitted for this input.
 
-The [null ID case](apache/datafusion/002_how_decorrelation_works/nullable-id.sql) uses a separate fresh session. All three queries should return zero rows. The last scalar query instead raises an Arrow error at this revision. The [recording](apache/datafusion/002_how_decorrelation_works/nullable-id.txt) includes the plan before and after filter pushdown.
+To rebuild the playground, use a local DataFusion clone containing both commits in [the build manifest](apache/datafusion/002_how_decorrelation_works/engine/builds.json). Install the pinned Rust toolchain, Clang with WebAssembly support, `llvm-ar`, uv and the matching wasm-bindgen CLI. On macOS, set `AR_wasm32_unknown_unknown` to the path to `llvm-ar` if it is outside `PATH`.
+
+```sh
+engine=apache/datafusion/002_how_decorrelation_works/engine
+rustup target add wasm32-unknown-unknown --toolchain 1.99.1
+cargo install --locked wasm-bindgen-cli@0.2.118
+RUSTUP_TOOLCHAIN=1.99.1 uv run "$engine/build.py" /path/to/datafusion
+uvx --from playwright==1.64.0 playwright install chromium
+uv run "$engine/record.py"
+```
+
+The last command runs all 47 examples in Chromium using the draft with top-down decorrelation enabled. It checks the recorded answers and seven plan excerpts in the page. It also switches builds in the editor and runs the generated SQL for example 19.
+
+To refresh the recordings after changing a revision, run `record.py --write` and inspect the diff. Keep the links in the guide and SQL file pinned to that revision.
 
 To change the plan drawings, edit [draw.py](apache/datafusion/002_how_decorrelation_works/draw.py). With uv and librsvg installed, regenerate the SVGs, 8× PNGs and embedded source from the repository root.
 

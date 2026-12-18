@@ -1,11 +1,11 @@
-DataFusion draft ae09b2e37 · How a subquery becomes a join
+DataFusion draft 050179fd8 · How a subquery becomes a join
 
-DataFusion 57.0.0-dev · SessionContext · one target partition
-Revision ae09b2e37b2f28d6530c88e3487b43143183e214
+DataFusion 57.0.0-dev · WebAssembly · one target partition
+Revision 050179fd8c7dc167efb8de0be007309b9b9d7d56
 
-These are recorded results on the example data. Cells are text. NULL means a SQL null.
+Each example starts with the same two tables. Cells are text. NULL means a SQL null.
 The SQL file includes deliberate counterexamples and one expected scalar error.
-Selected EXPLAIN VERBOSE stages follow the results. Generated names can vary.
+Selected logical and physical plans follow the results. Generated names can vary.
 
 SET datafusion.optimizer.enable_top_down_decorrelation = true;
 SET datafusion.execution.target_partitions = 1;
@@ -798,7 +798,6 @@ SortExec: expr=[name@0 ASC NULLS LAST, course@1 ASC NULLS LAST], preserve_partit
     DataSourceExec: partitions=1, partition_sizes=[1]
     DataSourceExec: partitions=1, partition_sizes=[1]
 
-
 9. Keep a student’s own exams above 70
 
 initial_logical_plan
@@ -813,9 +812,6 @@ Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
             Filter: e.sid = outer_ref(s.id) AND e.grade > Int64(70)
               SubqueryAlias: e
                 TableScan: exams
-
-logical_plan after top_down_decorrelation
-SAME TEXT AS ABOVE
 
 logical_plan after decorrelate_lateral_join
 Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
@@ -840,7 +836,6 @@ Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
           Filter: exams.grade > Int64(70)
             TableScan: exams projection=[sid, course, grade]
 
-
 11. Keep a student’s own exams or any exam above 70
 
 initial_logical_plan
@@ -855,9 +850,6 @@ Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
             Filter: e.sid = outer_ref(s.id) OR e.grade > Int64(70)
               SubqueryAlias: e
                 TableScan: exams
-
-logical_plan after top_down_decorrelation
-SAME TEXT AS ABOVE
 
 logical_plan after decorrelate_lateral_join
 Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
@@ -879,7 +871,6 @@ Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
       SubqueryAlias: x
         SubqueryAlias: e
           TableScan: exams projection=[sid, course, grade]
-
 
 14. Find tied minima with a scalar in WHERE
 
@@ -934,16 +925,7 @@ Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
           SubqueryAlias: s
             TableScan: students projection=[id, name]
           SubqueryAlias: e
-            Filter: exams.grade = __datafusion_dependent_scalar((<subquery>), exams.sid)
-              Subquery:
-                Aggregate: groupBy=[[]], aggr=[[min(e2.grade)]]
-                  SubqueryAlias: e2
-                    Projection: exams.grade
-                      Filter: exams.sid = (<subquery>)
-                        Subquery:
-                          ScalarCapture: slot=0
-                        TableScan: exams projection=[sid, grade]
-              TableScan: exams projection=[sid, course, grade]
+            TableScan: exams projection=[sid, course, grade]
 
 physical_plan
 ScalarSubqueryExec: subqueries=1
@@ -952,9 +934,7 @@ ScalarSubqueryExec: subqueries=1
       ScalarDemandExec: exprs=1
         HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, sid@0)], projection=[id@0, name@1, course@3, grade@4]
           DataSourceExec: partitions=1, partition_sizes=[1]
-          FilterExec: __scalar_demand_0@3, projection=[sid@0, course@1, grade@2]
-            ScalarDemandExec: exprs=1
-              DataSourceExec: partitions=1, partition_sizes=[1]
+          DataSourceExec: partitions=1, partition_sizes=[1]
   ScalarSubqueryExec: subqueries=1
     AggregateExec: mode=Single, gby=[], aggr=[min(e2.grade)]
       FilterExec: __scalar_demand_0@2, projection=[grade@1]
@@ -962,7 +942,6 @@ ScalarSubqueryExec: subqueries=1
           DataSourceExec: partitions=1, partition_sizes=[1]
     CooperativeExec
       ScalarCaptureExec: slot=0
-
 
 19. Step 1. Find tied minima with a LATERAL input
 
@@ -1073,7 +1052,6 @@ ScalarSubqueryExec: subqueries=1
                       DataSourceExec: partitions=1, partition_sizes=[1]
   ProjectionExec: expr=[NULL as __datafusion_binding_4]
     PlaceholderRowExec
-
 
 28. Count exams even for a student with none
 
@@ -1301,7 +1279,6 @@ SortExec: expr=[name@0 ASC NULLS LAST], preserve_partitioning=[false]
                       DataSourceExec: partitions=1, partition_sizes=[1]
                     MaterializedCteScanExec: name=__datafusion_binding_7
           MaterializedCteScanExec: name=__datafusion_binding_1
-
 
 46. Ask only Ben and Cy for one course
 

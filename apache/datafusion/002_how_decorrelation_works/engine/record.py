@@ -1,0 +1,201 @@
+#!/usr/bin/env -S uv run --script
+#
+# /// script
+# requires-python = ">=3.14"
+# dependencies = ["playwright==1.64.0"]
+# ///
+
+"""Check the recorded examples or refresh them from the browser build."""
+
+import argparse
+import functools
+import html
+import json
+import re
+import textwrap
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+GUIDE = Path(__file__).resolve().parents[1]
+PAGE = GUIDE.with_suffix(".html")
+INITIAL = "initial_logical_plan"
+TOP_DOWN = "logical_plan after top_down_decorrelation"
+LATERAL = "logical_plan after decorrelate_lateral_join"
+LOGICAL = "logical_plan"
+PHYSICAL = "physical_plan"
+PLANS = {
+    1: [LOGICAL],
+    5: [LOGICAL],
+    7: [INITIAL, LOGICAL, PHYSICAL],
+    9: [INITIAL, LATERAL, LOGICAL],
+    11: [INITIAL, LATERAL, LOGICAL],
+    14: [INITIAL, TOP_DOWN, LOGICAL, PHYSICAL],
+    19: [INITIAL, TOP_DOWN, LOGICAL, PHYSICAL],
+    28: [LOGICAL],
+    39: [LOGICAL],
+    40: [LOGICAL],
+    42: [LOGICAL],
+    44: [INITIAL, TOP_DOWN, LOGICAL, PHYSICAL],
+    46: [LOGICAL],
+}
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def check_editor(page):
+    page.locator(".run-first").click()
+    editor = page.locator("#lab-sql")
+    editor.fill("SELECT NULL AS n, '' AS blank, 'NULL' AS s, 9007199254740993 AS exact")
+    for mode in ("base", "off", "on"):
+        page.locator(f'[data-engine="{mode}"]').click()
+        page.locator("#lab-results td i").wait_for(state="attached")
+        cells = page.locator("#lab-results td").all_text_contents()
+        if cells != ["NULL", "", "NULL", "9007199254740993"]:
+            raise ValueError(f"Preview changed in {mode}: {cells}")
+
+    page.locator("#lab-example").select_option("19")
+    page.locator('[data-view="sql"]').click()
+    page.locator("#lab-postgres").check()
+    page.locator(".use-sql").click()
+    if "AS MATERIALIZED" not in editor.input_value():
+        raise ValueError("Expected the SQL for a materialized CTE")
+    page.locator("#lab-run").click()
+    page.locator("#lab-results tbody").wait_for()
+    if page.locator("#lab-results tbody tr").all_inner_texts() != [
+        "Ada\tArt\t70",
+        "Ada\tBio\t70",
+        "Ben\tArt\t80",
+    ]:
+        raise ValueError("Generated SQL lost one of the tied grades")
+
+
+def run(queries):
+    # Exercise the same worker, bindings and compressed asset as the reader.
+    handler = functools.partial(Quiet, directory=GUIDE.parent)
+    with (
+        ThreadingHTTPServer(("127.0.0.1", 0), handler) as server,
+        sync_playwright() as p,
+    ):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(f"http://127.0.0.1:{server.server_port}/{PAGE.name}")
+        answers = page.evaluate(
+            """async ({directory, queries}) => {
+              const {draft} = await (await fetch(directory + '/engine/builds.json')).json();
+              const worker = new Worker(directory + '/worker.js', {type: 'module'});
+              const answers = [];
+              for (const sql of queries) {
+                answers.push(await new Promise((resolve, reject) => {
+                  const timer = setTimeout(() => reject(Error('Query timed out')), 30000);
+                  worker.onmessage = ({data}) => {
+                    if (data.phase) return;
+                    clearTimeout(timer);
+                    if (data.failed) reject(Error(data.failed));
+                    else resolve(data.result);
+                  };
+                  worker.onerror = event => reject(Error(event.message));
+                  worker.postMessage({name: 'draft', build: draft, topDown: true, sql});
+                }));
+              }
+              worker.terminate();
+              return answers;
+            }""",
+            {"directory": GUIDE.name, "queries": queries},
+        )
+        check_editor(page)
+        browser.close()
+        server.shutdown()
+    return answers
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true", help="refresh the recordings")
+    args = parser.parse_args()
+    revision = json.loads((GUIDE / "engine/builds.json").read_text())["draft"][
+        "revision"
+    ]
+    sql = (GUIDE / "examples.sql").read_text()
+    setup, *examples = re.split(r"^-- (?=\d+\. )", sql, flags=re.MULTILINE)
+    setup = setup[setup.index("SET datafusion.") :].strip()
+    titles, queries = zip(*(entry.strip().split("\n", 1) for entry in examples))
+    answers = run(queries)
+    recorded = []
+    plans = {}
+    selected = []
+    for number, (title, query, answer) in enumerate(
+        zip(titles, queries, answers, strict=True), 1
+    ):
+        error = answer.get("error")
+        expected = (
+            "Execution error: Scalar subquery returned more than one row"
+            if number == 47
+            else None
+        )
+        if error != expected or answer.get("truncated"):
+            raise RuntimeError(f"{title} — {error or 'unexpected preview'}")
+        cells = [
+            " | ".join("NULL" if v is None else v for v in row)
+            for row in answer.get("rows", [])
+        ]
+        recorded.append(title + "\n" + query + "\n\n" + (error or "\n".join(cells)))
+        if number not in PLANS:
+            continue
+        selected.append(title)
+        # EXPLAIN can report one rule several times. The examples discuss its first change.
+        stages = dict(reversed(answer["stages"]))
+        stages[LOGICAL] = answer["optimized"]
+        stages[PHYSICAL] = answer["physical"]
+        for stage in PLANS[number]:
+            plans[number, stage] = stages[stage]
+            selected.append(stage + "\n" + stages[stage])
+
+    heading = f"""DataFusion draft {revision[:9]} · How a subquery becomes a join
+
+DataFusion 57.0.0-dev · WebAssembly · one target partition
+Revision {revision}
+
+Each example starts with the same two tables. Cells are text. NULL means a SQL null.
+The SQL file includes deliberate counterexamples and one expected scalar error.
+Selected logical and physical plans follow the results. Generated names can vary."""
+    report = (
+        "\n\n".join([heading, setup, *recorded, "\nSELECTED PLANS", *selected]) + "\n"
+    )
+
+    def update(match):
+        opening, number, stage, closing = match.groups()
+        if stage == "filter":
+            plan = textwrap.dedent(
+                "\n".join(plans[int(number), TOP_DOWN].splitlines()[-5:])
+            )
+        else:
+            plan = plans[int(number), stage]
+        return opening + html.escape(plan, quote=False) + "\n" + closing
+
+    page, count = re.subn(
+        r'(<pre class="plan" data-run="(\d+)" data-stage="([^"]+)" tabindex="0"><code>).*?(</code></pre>)',
+        update,
+        PAGE.read_text(),
+        flags=re.DOTALL,
+    )
+    if count != 7 or len(answers) != 47:
+        raise ValueError("Check the set of examples and plan excerpts")
+    for file, content in [(GUIDE / "runs.txt", report), (PAGE, page)]:
+        if args.write:
+            file.write_text(content)
+        elif content != file.read_text():
+            raise RuntimeError(f"Recording changed in {file.name}")
+    print(
+        f"{len(answers)} browser examples and {count} embedded plans checked at {revision[:9]}"
+    )
+
+
+if __name__ == "__main__":
+    main()
