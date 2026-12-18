@@ -68,12 +68,19 @@
       <p>A filter is one example of a relational <strong>operator</strong>, an operation that takes one or more tables as input and produces another table.</p>
       <p><strong>Relational algebra</strong> is a language for describing queries with these operations. It also gives us rules for changing a query while keeping its answer the same. We’ll call such a change a <strong>rewrite</strong>.</p>
 
-      <h3>What counts as the same answer?</h3>
-      <p>In the papers, a row is a <strong>tuple</strong> and a named column is an <strong>attribute</strong>.</p>
-      <p>If the same row appears twice in the original result and only once after a rewrite, the answer has changed. We need to keep track of how many copies of each row we have.</p>
-      <p>A collection where the order doesn’t matter but repeated copies count is a <strong>bag</strong>. A <strong>set</strong> allows at most one copy of each item. In this proof, a relation is a bag of rows.</p>
-      <p>A tuple’s <strong>multiplicity</strong> is the number of times it appears in a relation. If the tuple is absent, its multiplicity is zero.</p>
-      <p>We’ll call two expressions <strong>equivalent</strong> if they return the same columns and the same number of copies of every row for every input we allow.</p>
+      <h3 id="equivalence">What counts as the same answer?</h3>
+      <p>Imagine running the original query and its rewrite on the same data. First, check that both results have the same columns.</p>
+      <p>Then pick any row from either result. It must appear just as often in both. If it appears twice in one, it must appear twice in the other. For this proof, we can ignore the order of the rows.</p>
+      <p>Two expressions are <strong>equivalent</strong> if we can <em>always</em> replace one with the other without changing the answer.</p>
+      <p>What does “always” mean here? If we change the data in the input tables, the answer can change too. The two queries still have to agree with each other.</p>
+      <p>Suppose the only change we make is to remove duplicate rows from the final result. We won’t see a difference if today’s result has no duplicates. Tomorrow, the original query might return the same row twice, and the rewrite would lose a copy.</p>
+      <p>To prove this rewrite safe, we’d have to show why the original query can <em>never</em> return duplicates. If that depends on a rule about the input data, the proof applies only when that rule holds.</p>
+
+      <h3 id="sets-and-bags">Sets, bags and repeated rows</h3>
+      <p>A <strong>set</strong> and a <strong>bag</strong> both ignore order. They differ in how they treat duplicates.</p>
+      <p>A set records whether a row is present. Adding a second copy leaves the set unchanged. A bag also records how many copies there are, so adding that second copy changes the bag.</p>
+      <p>Since every copy counts in our query results, we’ll treat a relation as a bag of rows.</p>
+      <p>In the papers, a row is a <strong>tuple</strong> and a named column is an <strong>attribute</strong>. A tuple’s <strong>multiplicity</strong> is the number of times it appears in a relation. If the tuple is absent, its multiplicity is zero.</p>
       <p>For now, assume each calculation succeeds and the same inputs always give the same answer. Only the returned rows matter. We’ll come back to <a href="#observations">errors and calculations whose results can change between runs</a>.</p>
 
       <h3 id="why-notation">Why introduce notation?</h3>
@@ -86,7 +93,7 @@
       <div class="equation">
         <span class="formula-label">What we need to prove</span>
         <p class="math" role="math" aria-label="The multiplicity of t in R equals the multiplicity of t in S"><var>m<sub>R</sub>(t) = m<sub>S</sub>(t)</var></p>
-        <p>Both sides count the same tuple. The left counts it before the rewrite and the right counts it after. Once the columns agree, this equality must hold for every tuple on every allowed input.</p>
+        <p>The left side counts <var>t</var> before the rewrite. The right side counts it after. The counts must match whichever row we pick. The argument has to work for any input tables that meet our assumptions.</p>
       </div>
 
       <h3 id="free-variables">What does an expression need from outside?</h3>
