@@ -31,7 +31,8 @@
       <p class="lead">A <strong>subquery</strong> is a query inside another query. We call the surrounding query the <strong>outer query</strong>.</p>
       <p>Suppose the subquery checks whether two values are equal. It gets one from its own table and the other from a column in the outer query.</p>
       <p>That reference to the outer column makes this a <strong>correlated subquery</strong>. The column stays the same, but its value can change from one outer row to the next.</p>
-      <p>We could run the subquery once per outer row. If two rows supply the same value, could we find the matches once and use them twice?</p>
+      <p>We could run the subquery once per outer row. That’s likely to be slow if each run has to read the same large table from start to finish.</p>
+      <p>If two outer rows supply the same value, could we find the matches once and use them twice?</p>
       <p>Rewriting a query to remove these outer references is called <strong>decorrelation</strong>. Here we can match the two tables directly, as long as each outer row still gets all its matches.</p>
       <p>In <a href="#papers">two papers</a>, Thomas Neumann shows how to do this at any nesting depth. His algorithm works <strong>top-down</strong>, starting with the outermost dependency. We’ll build up the proof from the simplest case.</p>
       <div class="links"><a href="#meaning">Read the proof</a><a href="#papers">Open the papers</a></div>
