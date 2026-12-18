@@ -30,7 +30,7 @@
     <div class="abstract">
       <p class="lead">A query inside another query is a <strong>subquery</strong>. It’s <strong>correlated</strong> if it uses values from an enclosing query.</p>
       <p><strong>Decorrelation</strong> removes that dependency. Can we do it at any nesting depth and still return each row exactly as many times?</p>
-      <p>In the relational algebra Thomas Neumann studies, yes. His algorithm works <strong>top-down</strong>, starting with the outermost dependency. We’ll prove the simplest case first and relax one assumption at a time.</p>
+      <p>Yes, under the assumptions in <a href="#papers">Thomas Neumann’s two papers</a>. His method works <strong>top-down</strong>, starting with the outermost dependency. We’ll prove the simplest case first and relax one assumption at a time.</p>
       <div class="links"><a href="#meaning">Read the proof</a><a href="#papers">Open the papers</a></div>
     </div>
   </header>
@@ -38,7 +38,7 @@
     <nav id="contents" aria-label="Article contents" tabindex="-1">
       <a class="toc-title" href="#start">Why top-down decorrelation works</a>
       <p>The proof</p>
-      <a href="#meaning"><span>01</span> Independent inputs</a>
+      <a href="#meaning"><span>01</span> Terms and notation</a>
       <a href="#simple"><span>02</span> One dependent filter</a>
       <a href="#domain"><span>03</span> The domain theorem</a>
       <a href="#laws"><span>04</span> One input and groups</a>
@@ -58,60 +58,95 @@
     <article>
     <section id="meaning">
       <p class="eyebrow">01 · Definitions</p>
-      <h2>What makes two expressions equal?</h2>
-      <p><strong>Relational algebra</strong> describes queries as operations on collections of rows. Each operation is an <strong>operator</strong>. Combining operators and their inputs gives a <strong>relational expression</strong>.</p>
-      <p>Two expressions are <strong>equivalent</strong> if they have the same output columns and give the same count for every possible row on every input that meets our assumptions.</p>
-      <p>So once the columns agree, we can prove a rewrite by choosing an arbitrary row and counting its occurrences on each side.</p>
-
-      <h3>Rows and multiplicities</h3>
-      <p>A <strong>tuple</strong> is a row. It assigns one value to each of its named columns, or <strong>attributes</strong>. A relation is a <strong>bag</strong> of tuples with the same attributes. A bag allows repeated tuples.</p>
-      <p>A tuple’s <strong>multiplicity</strong> is the number of times it appears in a relation. For a tuple <var>t</var> in a relation <var>R</var>, that count is <var>m<sub>R</sub>(t)</var>.</p>
-      <p>If <var>t</var> is absent, its multiplicity is zero. In a <strong>set</strong>, each tuple appears at most once.</p>
-      <p>Assume for now that each expression has a well-defined result whenever we supply its inputs. Equal inputs give equal results. Only the output bag matters. We’ll return to <a href="#observations">what happens when the number of evaluations matters too</a>.</p>
-
-      <h3>What does an expression need?</h3>
-      <p>A relational expression can refer to attributes defined outside it. We need two sets of names to say where the values come from.</p>
-      <dl class="symbols">
-        <div><dt><var>A(R)</var></dt><dd>The attributes <var>R</var> produces. They form its <strong>schema</strong>.</dd></div>
-        <div><dt><var>F(R)</var></dt><dd>The attributes used anywhere inside <var>R</var> whose definitions lie outside it. These are its <strong>free variables</strong>.</dd></div>
+      <h2>What is a relational expression?</h2>
+      <p>A <strong>relational expression</strong> describes how to get a table of rows. It can be a whole query or a piece of one, like the part that picks out the rows we want.</p>
+      <p>Here, a <strong>relation</strong> is a table in which every row has the same named columns. The result of a query is a relation even if we never save it anywhere.</p>
+      <p>An <strong>expression</strong> describes a calculation. To <strong>evaluate</strong> it is to carry out the calculation and get the answer. The kind of answer tells us whether the expression is relational.</p>
+      <dl class="cases">
+        <div><dt>Does this row pass the test?</dt><dd>The test gives us one answer for this row. In SQL that answer can be true, false or unknown. We call the test a <strong>predicate</strong>.</dd></div>
+        <div><dt>Which rows in the table pass the test?</dt><dd>The answer is itself a table, even if no rows pass. That makes “keep all the rows that pass” a relational expression.</dd></div>
       </dl>
-      <p>Each name identifies one definition. If two definitions have the same spelling, assign one a fresh name and update its uses.</p>
-      <p>When <var>F(R)</var> is empty, <var>R</var> is <strong>closed</strong>. Otherwise we need a <strong>binding</strong>, a tuple giving a value to each free variable.</p>
-      <p>Evaluating <var>R</var> with the binding <var>d</var> gives us <var>R[d]</var>. Neumann calls this <code>bind(R, d)</code>.</p>
-      <p>A correlated subquery has free variables. Its enclosing query can supply all of them, so the whole expression can still be closed.</p>
+      <p>A <strong>filter</strong> keeps the rows for which the test is true. A rule like this for taking one or more tables and producing another is called an <strong>operator</strong>.</p>
+      <p><strong>Relational algebra</strong> is a language for describing queries with these operations. It also gives us rules for changing a query while keeping its answer the same. We’ll call such a change a <strong>rewrite</strong>.</p>
+
+      <h3>What counts as the same answer?</h3>
+      <p>In the papers, a row is a <strong>tuple</strong> and a named column is an <strong>attribute</strong>.</p>
+      <p>If the same row appears twice in the original result and only once after a rewrite, the answer has changed. We need to keep track of how many copies of each row we have.</p>
+      <p>A collection where the order doesn’t matter but repeated copies count is a <strong>bag</strong>. A <strong>set</strong> allows at most one copy of each item. In this proof, a relation is a bag of rows.</p>
+      <p>A tuple’s <strong>multiplicity</strong> is the number of times it appears in a relation. If the tuple is absent, its multiplicity is zero.</p>
+      <p>We’ll call two expressions <strong>equivalent</strong> if they return the same columns and the same number of copies of every row for every input we allow.</p>
+      <p>For now, assume each calculation succeeds and the same inputs always give the same answer. Only the returned rows matter. We’ll come back to <a href="#observations">errors and calculations whose results can change between runs</a>.</p>
+
+      <h3 id="why-notation">Why introduce notation?</h3>
+      <p>When we compare two versions of a query, we’ll often have several rows, tables and counts to keep track of at once. Phrases like “that row” and “the result” quickly get ambiguous.</p>
+      <p>Let’s give each row, table or count we need to follow a short name. These names and symbols are our <strong>notation</strong>. They let us put two versions side by side and point to exactly what changed.</p>
+      <p>Let’s define our first bit of notation for multiplicity. We need to say both <em>which tuple</em> we’re counting and <em>where</em> we’re counting it.</p>
+      <p>We’ll call the tuple <var>t</var> and the original expression <var>R</var>. Now we can use <var>m<sub>R</sub>(t)</var> as shorthand for “the number of times <var>t</var> appears in the result of <var>R</var>.”</p>
+      <p>The <var>m</var> stands for multiplicity. The small <var>R</var> below it is a <strong>subscript</strong>. Here it tells us which result to look in.</p>
+      <p>For the rewritten expression, let’s use <var>S</var>. We want to count the <em>same</em> tuple in a different result, so we change just the subscript.</p>
+      <div class="equation">
+        <span class="formula-label">What we need to prove</span>
+        <p class="math" role="math" aria-label="The multiplicity of t in R equals the multiplicity of t in S"><var>m<sub>R</sub>(t) = m<sub>S</sub>(t)</var></p>
+        <p>Both sides count the same tuple. The left counts it before the rewrite and the right counts it after. Once the columns agree, this equality must hold for every tuple on every allowed input.</p>
+      </div>
+
+      <h3 id="free-variables">What does an expression need from outside?</h3>
+      <p>Consider a filter and the table it reads. Does the filter have all the values it needs to decide which rows to keep?</p>
+      <p>It depends on the test. If the filter compares two columns of its input table, it can get both values from the row it’s testing.</p>
+      <p>Now suppose it compares one of those columns with a column of the outer query. The second value has to come from <em>outside</em> the expression we’re looking at. Only the outer query can supply it.</p>
+      <p>We call the outer column a <strong>free variable</strong> of this expression. It’s free because the expression uses it but can’t supply its value.</p>
+      <p>The set of columns the expression returns is its <strong>schema</strong>. A column can affect which rows pass a test without ever appearing in the result.</p>
+      <p>We’ll need to distinguish the columns we get back from the ones we have to supply. Let’s use Neumann’s shorthand for these two sets.</p>
+      <dl class="symbols">
+        <div><dt><var>A(R)</var></dt><dd>Which columns does <var>R</var> return? The <var>A</var> stands for the attributes in the result.</dd></div>
+        <div><dt><var>F(R)</var></dt><dd>Which columns does <var>R</var> need from outside? The <var>F</var> stands for free variables. Include a column even if only a subquery deep inside <var>R</var> uses it.</dd></div>
+      </dl>
+      <p>We’ll give each column a distinct name in the proof. If two different columns have the same name, we’ll rename one and update every reference to it.</p>
+      <p>An expression with no free variables is <strong>closed</strong>. The same column can be free in a subquery but have a value in the query that contains it. That’s how the whole query can be closed even when a subquery is correlated.</p>
+
+      <h3 id="binding">Which values did we use?</h3>
+      <p>Knowing the names of the columns in <var>F(R)</var> doesn’t tell us their values. Those can change from one outer row to the next, and the result of <var>R</var> can change with them.</p>
+      <p>A <strong>binding</strong> pairs each free variable with a value. When a single outer row supplies everything we need, we can make a binding by keeping just the columns in <var>F(R)</var> from that row.</p>
+      <p>Let’s add a way to say which binding we used. We’ll call the binding <var>d</var> and put it in brackets after the expression. Read <var>R[d]</var> as “the result of evaluating <var>R</var> with the values in <var>d</var>.” Neumann uses <code>bind(R, d)</code> for the same idea.</p>
 
       <h3>The dependent join</h3>
-      <p>A <strong>join</strong> combines rows from two inputs. Call the left input <var>L</var> and the right expression <var>R</var>. Give their output attributes disjoint names so that we can tell which side supplies each one.</p>
-      <p>Hold fixed any values already supplied by enclosing expressions. For this step, leave those names out of <var>F(R)</var>. Suppose <var>L</var> supplies every remaining free variable of <var>R</var>.</p>
-      <p>Take a tuple <var>ℓ</var> from <var>L</var>. Keep just its values for the attributes in <var>F(R)</var>. Call that binding <var>d</var>.</p>
-      <p>The <strong>dependent join</strong> <code>Apply(L, R)</code> pairs each occurrence of <var>ℓ</var> with each occurrence of a tuple <var>r</var> from <var>R[d]</var>. The pair <var>(ℓ, r)</var> is one output tuple containing both sets of columns.</p>
+      <p>A <strong>join</strong> combines rows from two inputs. In a <strong>dependent join</strong>, each row on the left supplies a binding for the expression on the right. The right side can therefore return different rows for each left row.</p>
+      <p>To tell the two inputs apart, let’s use <var>L</var> for the left and <var>R</var> for the right. For now, suppose <var>L</var> supplies every free variable of <var>R</var>. We’ll use separate names for the two sides’ output columns.</p>
+      <p>We’ll use <code>Apply(L, R)</code> as shorthand for this join. To see what it does, let’s follow one pair of rows.</p>
+      <p>Call the left tuple <var>ℓ</var>. Keep just the values in <var>ℓ</var> for the columns in <var>F(R)</var>. Those values form our binding <var>d</var>.</p>
+      <p>Now pick a tuple from <var>R[d]</var> and call it <var>r</var>. We’ll use <var>(ℓ, r)</var> for the output tuple that combines their columns. Every copy of <var>ℓ</var> pairs with every copy of <var>r</var> in this result.</p>
+      <p>How many copies of the pair do we get? Multiply the two counts. In our notation for multiplicity, the subscript on the right will be <var>R[d]</var> because the left tuple supplied the binding <var>d</var>.</p>
       <div class="equation">
         <span class="formula-label">Multiplicity of the pair (ℓ, r)</span>
         <p class="math" role="math" aria-label="The count of the left tuple times the count of the right tuple under binding d"><var>m<sub>L</sub>(ℓ)</var> × <var>m<sub>R[d]</sub>(r)</var></p>
         <p>Each left occurrence pairs with every right occurrence for this binding. An empty right result makes the product zero.</p>
       </div>
-      <p>The join can also have a <strong>predicate</strong>, a condition <var>p</var> tested on each pair. If it does, keep this product only when <var>p(ℓ, r)</var> is true. Otherwise the count is zero. When a rewrite keeps that test unchanged, we’ll omit it from the notation.</p>
+      <p>A join can also test each pair against a predicate. Let’s call the test <var>p</var> and use <var>p(ℓ, r)</var> for its result on this pair.</p>
+      <p>If the test is true, we keep the count above. Otherwise the count is zero. When a rewrite leaves the test unchanged, we’ll often leave it out of the notation.</p>
 
-      <h3>Proof for an independent right input</h3>
-      <p>An ordinary <strong>inner join</strong> pairs two independently available inputs and keeps the pairs that pass its predicate. To turn <code>Apply(L, R)</code> into one, suppose <var>R</var> reads no attribute from <var>L</var>.</p>
-      <p>Then <var>R[d]</var> is the same relation <var>R</var> for every <var>ℓ</var>. For each passing pair, its count reduces to <var>m<sub>L</sub>(ℓ) × m<sub>R</sub>(r)</var>. That’s exactly the ordinary join’s count. A rejected pair contributes zero to both.</p>
+      <h3 id="independence">Proof for an independent right input</h3>
+      <p>In an ordinary <strong>inner join</strong>, we can get the rows on each side independently. The join keeps the pairs that pass its test.</p>
+      <p>When can we replace <code>Apply(L, R)</code> with an ordinary inner join? Start with the simplest case. Suppose <var>R</var> reads no column from <var>L</var>.</p>
+      <p>There are no values for the left row to supply. Every left row gets the same result from <var>R</var>, so we can drop the brackets and replace <var>R[d]</var> with <var>R</var> in our count.</p>
+      <p>For each pair that passes the test, we now get <var>m<sub>L</sub>(ℓ) × m<sub>R</sub>(r)</var> copies. That’s exactly how many the ordinary join gives us. Both joins give us zero copies of a pair that fails.</p>
       <p><strong>Independence is a property of the query.</strong> Check which attributes <var>R</var> reads. The join predicate can still compare columns from both sides. Either input can contain duplicates or be empty.</p>
-      <p>Neumann calls this result Lemma 3.1. It tells us when we can stop decorrelating a join. Both papers call that process <strong>unnesting</strong>.</p>
+      <p>We’ve just proved what Neumann calls Lemma 3.1. A <strong>lemma</strong> is a result we can use in a larger proof. This one tells us when we can stop decorrelating a join. Both papers call decorrelation <strong>unnesting</strong>.</p>
       <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=2">Formalization §2 · Notation</a> <a href="https://arxiv.org/pdf/2412.04294v2#page=3">Equation 11 and Lemma 3.1</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=3">Algorithm §2.1 · Dependent joins</a></p>
     </section>
 
     <section id="simple">
       <p class="eyebrow">02 · One dependent filter</p>
       <h2>What if only the test needs the left row?</h2>
-      <p>Relax the independence assumption by one step. Allow the right expression to use an outer value in a single <strong>selection</strong>, or filter. A filter keeps each row on which its predicate is true.</p>
-      <p>Call the left input <var>L</var> and the filter’s input <var>T</var>. We can still evaluate <var>T</var> independently of <var>L</var>. Only the predicate <var>p</var> needs both.</p>
+      <p>Now suppose one filter on the right needs a value from the left. The papers call a filter a <strong>selection</strong>. It keeps the rows for which its predicate is true.</p>
+      <p>Let’s give the filter’s input its own name, <var>T</var>. We can get the rows of <var>T</var> independently of <var>L</var>. Only the test <var>p</var> needs both inputs.</p>
+      <p>To follow the test through the rewrite, let’s give the two operations short names. We’ll use <code>Filter(p, T)</code> when <var>p</var> tests rows of <var>T</var>. We’ll use <code>Join(L, T, p)</code> when it tests pairs of rows from <var>L</var> and <var>T</var>.</p>
       <div class="twoforms">
         <p><span class="formula-label">The filter sees a fixed outer value</span><code>Apply(L, Filter(p, T))</code></p>
         <p><span class="formula-label">The ordinary join sees both inputs</span><code>Join(L, T, p)</code></p>
       </div>
       <h3>Proof for one pair</h3>
-      <p>Fix a left tuple <var>ℓ</var> and a tuple <var>t</var> of <var>T</var>. The filter sees the outer attributes as constants supplied by <var>ℓ</var>. The ordinary join reads those same values directly from <var>ℓ</var>.</p>
-      <p>If <var>p(ℓ, t)</var> passes, both expressions produce <var>m<sub>L</sub>(ℓ) × m<sub>T</sub>(t)</var> copies of the pair. Otherwise both produce zero. We can use the first proof because the inputs below the test are independent.</p>
+      <p>Choose any left row <var>ℓ</var> and any row <var>t</var> from <var>T</var>. While we test <var>t</var>, the outer values come from <var>ℓ</var> and stay the same. The ordinary join reads those same values directly from <var>ℓ</var>.</p>
+      <p>If <var>p(ℓ, t)</var> passes, both expressions produce <var>m<sub>L</sub>(ℓ) × m<sub>T</sub>(t)</var> copies of the pair. Otherwise both produce zero. We can use the <a href="#independence">first proof</a> because the inputs below the test are independent.</p>
       <figure class="pair-figure">
         <!-- figure:filter -->
         <img width="384" height="224" alt="Before the rewrite, Apply pairs L with a filter over T. After the rewrite, the ordinary join of L and T tests the same predicate p." src="003_top_down_decorrelation/filter.svg" loading="lazy">
@@ -158,18 +193,21 @@
       <h2>Why can a bag of rows use a set of bindings?</h2>
       <p>Now let the whole right expression <var>R</var> depend on the left input <var>L</var>. We no longer assume that one test can move. We still know that <var>R</var> sees the left row only through the values of its free variables.</p>
       <p>Two left tuples can differ and still supply the same binding <var>d</var>. Since the inputs visible to <var>R</var> are identical, both evaluations give exactly the same bag <var>R[d]</var>.</p>
-      <p>We can compute an answer for each distinct binding and still give every occurrence of a left tuple its own copy of that answer.</p>
+      <p>We can compute an answer for each distinct binding and still give every copy of a left row its own copy of that answer. That’s the claim we’ll prove next. Neumann calls it Theorem 4.1 in his formalization.</p>
       <h3>Define the domain</h3>
-      <p>The attributes supplied by this join are the ones its left side produces and its right side needs. Call that set <var>K</var>. A <strong>projection</strong> keeps just the named attributes of each tuple. Neumann writes <var>Π</var> for the projection that also removes duplicates.</p>
+      <p>First we need the names of the columns that the left side can supply and the right side needs. We’ll call that set <var>K</var>. To find it, we’ll use <var>∩</var> for the <strong>intersection</strong> of two sets, the items they have in common.</p>
+      <p>Next we need the combinations of values that actually occur in those columns. The table with one row for each distinct combination is the <strong>domain</strong>. Let’s call it <var>D</var>.</p>
+      <p>Keeping only certain columns of a table is called <strong>projection</strong>. Here we also want to remove duplicate rows. We’ll use Neumann’s symbol <var>Π</var> for the version that does both, with a subscript to say which columns to keep.</p>
       <div class="formula">
-        <div><span class="math">K = A(L) ∩ F(R)</span><span>The intersection, ∩, keeps only names common to both sets.</span></div>
-        <div><span class="math">D = Π<sub>K</sub>(L)</span><span>Keep each combination of values for those names once.</span></div>
+        <div><span class="math">K = A(L) ∩ F(R)</span><span>Which columns does <var>L</var> return that <var>R</var> needs from outside?</span></div>
+        <div><span class="math">D = Π<sub>K</sub>(L)</span><span>Keep just those columns of <var>L</var> and take one copy of each distinct row.</span></div>
       </div>
-      <p>Here <var>K</var> is a set of attributes. The <strong>domain</strong> <var>D</var> is a relation. Each of its tuples is a binding. It contains every binding that can arise from <var>L</var>, even if the inner result for that binding will be empty.</p>
+      <p>Each row of <var>D</var> is a binding. We include every binding that can arise from <var>L</var>, even if the inner query will return no rows for it.</p>
       <p><strong>The query determines which attributes we need. The input determines which bindings we must cover.</strong></p>
       <p>Suppose <var>R</var> reads just one attribute of <var>L</var>. A million left rows might all supply the same value. One binding is enough, but <var>R</var> still needs that value. We can’t use the independence proof.</p>
       <h3>Split the join</h3>
-      <p>Apply the right expression to <var>D</var>. The output of <code>Apply(D, R)</code> keeps each binding beside the rows that came from it. An ordinary join, written <var>⋈<sub>K</sub></var> here, matches those results back to <var>L</var> on all of <var>K</var>.</p>
+      <p>The result of <code>Apply(D, R)</code> keeps each binding beside the rows that came from it. An ordinary join can now match those results back to the original rows of <var>L</var>.</p>
+      <p>Which columns must match? All the ones in <var>K</var>. Let’s make that visible in the formula. We’ll use <var>⋈</var> for the ordinary join and put <var>K</var> under it to show which columns it compares.</p>
       <div class="twoforms">
         <p><span class="formula-label">Original expression</span><code>Apply(L, R)</code></p>
         <p><span class="formula-label">Equivalent expression</span><code>L ⋈<sub>K</sub> Apply(D, R)</code></p>
@@ -211,14 +249,14 @@
 
       <div class="argument">
         <h3>Proof by counting</h3>
-        <p>Fix a possible output tuple <var>(ℓ, r)</var> that passes the original condition. Let <var>d</var> be the restriction of <var>ℓ</var> to <var>K</var>.</p>
+        <p>Choose any pair <var>(ℓ, r)</var> that passes the original condition. Keep just the columns in <var>K</var> from the left row <var>ℓ</var> to get the binding <var>d</var>.</p>
         <div class="count"><span>Before</span><strong role="math" aria-label="Left count times the right count for this binding">m<sub>L</sub>(ℓ) × m<sub>R[d]</sub>(r)</strong></div>
         <div class="count"><span>After</span><strong role="math" aria-label="Left count times the binding count times the right count for this binding">m<sub>L</sub>(ℓ) × <em>m<sub>D</sub>(d)</em> × m<sub>R[d]</sub>(r)</strong></div>
-        <p>The only new factor counts copies of the binding in the domain.</p>
-        <p>If <var>ℓ</var> occurs, its binding must occur in <var>D</var>. Because the domain has no duplicates, the new factor is exactly one.</p>
+        <p>Look at what changed. We now multiply by one more number, the number of copies of <var>d</var> in the domain.</p>
+        <p>If <var>ℓ</var> occurs, its binding must occur in <var>D</var>. Since the domain has no duplicates, we’re multiplying by one. The count stays the same.</p>
         <p>If <var>ℓ</var> is absent, both products are zero. A missing <var>r</var> or a failed condition also gives zero on both sides. We have covered every possible tuple, so the bags agree.</p>
       </div>
-      <p>The original <var>L</var> keeps all its occurrences. If we removed duplicates from <var>L</var> itself, we could lose a factor in the count.</p>
+      <p>This is why we keep every copy of every row in <var>L</var>. Removing duplicates there could change the first number in the product.</p>
       <p><strong>What counts as the same binding?</strong> A binding must match its own copy, even when an attribute contains NULL, the SQL marker for a missing value. Use a comparison such as <a href="https://www.postgresql.org/docs/current/functions-comparison.html"><code>IS NOT DISTINCT FROM</code></a> for each binding column. It treats two NULLs as equal. An original <code>=</code> predicate still returns unknown if either value is NULL.</p>
       <h3 id="unique">When is the input already unique enough?</h3>
       <p>If <var>K</var> is a <strong>key</strong> of <var>L</var>, no two occurrences agree on all of <var>K</var>. In that case projecting onto <var>K</var> already gives one copy of each binding. There’s nothing to deduplicate.</p>
@@ -226,7 +264,7 @@
       <p>Uniqueness must also use the same comparison as the binding. A <a href="https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-UNIQUE-CONSTRAINTS">constraint that permits repeated NULLs</a> in a single column does not prove that its binding values are unique.</p>
       <details class="note">
         <summary>What if K has no attributes?</summary>
-        <p>Every row projects to the same empty tuple. If <var>L</var> has any rows, its distinct projection has one tuple with no columns. If <var>L</var> is empty, it has none. In either case the right input needs nothing from this left input, so the <a href="#meaning">independence rule</a> is enough.</p>
+        <p>Every row projects to the same empty tuple. If <var>L</var> has any rows, its distinct projection has one tuple with no columns. If <var>L</var> is empty, it has none. In either case the right input needs nothing from this left input, so the <a href="#independence">independence rule</a> is enough.</p>
       </details>
       <details class="note">
         <summary>Does D have to be the smallest possible set?</summary>
@@ -243,7 +281,7 @@
       <p>We want to move the dependent join from the whole expression <var>R</var> to its inputs. The following property, called an <strong>invariant</strong>, must survive each move.</p>
       <aside class="principle">
         <span class="formula-label">The invariant</span>
-        <p>Fix any binding <var>d</var> in <var>D</var>. Keep just its rows in the rewritten result. Hide the extra binding columns without removing duplicates. The remaining bag must equal <var>R[d]</var>.</p>
+        <p>Choose any binding <var>d</var> in <var>D</var>. Keep just its rows in the rewritten result. Hide the extra binding columns without removing duplicates. The remaining bag must equal <var>R[d]</var>.</p>
       </aside>
       <p>Keep the binding in its own columns. If an operator already uses one of those names, rename it first. Carry the whole binding through the operation, even when one input uses only part of it. We still have to tell which answer belongs to which evaluation.</p>
 
@@ -253,7 +291,7 @@
         <p><span class="formula-label">Apply to a filtered input</span><code>Apply(D, Filter(p, T))</code></p>
         <p><span class="formula-label">Filter the paired rows</span><code>Filter(p, Apply(D, T))</code></p>
       </div>
-      <p>Fix <var>d</var>. In the first expression, <var>p</var> reads the outer values as constants supplied by <var>d</var>. In the second, those values are columns beside each row of <var>T[d]</var>.</p>
+      <p>Follow one binding <var>d</var> through both expressions. In the first, <var>p</var> reads the outer values directly from <var>d</var>. In the second, those values are columns beside each row of <var>T[d]</var>.</p>
       <p>Each occurrence passes or fails exactly as it did before. That proves the selection law even when the input depends on <var>d</var>.</p>
       <p>The filter moved <em>up</em> the tree, toward the result. The dependent join moved <em>down</em>, toward the inputs. Because <var>T</var> might itself need the binding, we continue with <code>Apply(D, T)</code>.</p>
       <details class="note">
@@ -263,15 +301,17 @@
 
       <h3>What if an operator combines rows?</h3>
       <p>A filter considers one row at a time. <strong>Grouping</strong> collects rows that agree on chosen attributes. An <strong>aggregate</strong> computes a value from a whole group. Now one row can affect the result for another.</p>
-      <p>Let <var>G</var> be the original grouping attributes. Grouping the combined input on <var>G</var> alone could merge rows from different evaluations. Add the binding attributes <var>K</var> to the group.</p>
+      <p>Let’s call the columns the query groups by <var>G</var>. Once we bring the rows from several evaluations together, grouping on <var>G</var> alone could merge rows from different bindings.</p>
+      <p>We need the original grouping columns and the binding columns. We’ll use <var>∪</var> for the <strong>union</strong> of two sets. It includes every item from either set, each just once.</p>
       <div class="formula">
         <div><span class="math">G</span><span>Within one evaluation, rows belong together when they agree on <var>G</var>.</span></div>
         <div><span class="math">G ∪ K</span><span>Across all evaluations, require agreement on the grouping attributes <em>and</em> the binding.</span></div>
       </div>
-      <p>Fix <var>d</var>. Within its rows, the added attributes are constant. They cannot split one of the original groups. Outside those rows, every other binding differs on at least one added attribute. It cannot contribute to any of <var>d</var>’s groups.</p>
+      <p>Look just at the rows for one binding <var>d</var>. The added columns have the same values in all those rows. They cannot split one of the original groups. Outside those rows, every other binding differs on at least one added attribute. It cannot contribute to any of <var>d</var>’s groups.</p>
       <p>Within each group, ignoring the added binding columns leaves the original rows with their original multiplicities. An aggregate that reads only its original arguments gives the same answer.</p>
       <h3 id="count-rewrite">Keep the filter before the count</h3>
-      <p>Return to the <a href="#simple">filter below a count</a>. Here <code>CountBy(G, T)</code> counts the rows in each group present in <var>T</var>. The filter’s input <var>T</var> is independent. Only its test <var>p</var> uses the binding.</p>
+      <p>Return to the <a href="#simple">filter below a count</a>. The filter’s input <var>T</var> is independent. Only its test <var>p</var> uses the binding.</p>
+      <p>Let’s give the counting operation a short name so we can follow it through the rewrite. We’ll use <code>CountBy(G, T)</code> to mean “group the rows of <var>T</var> by the columns in <var>G</var> and count the rows in each group that occurs.”</p>
       <p>As before, <var>D</var> contains the distinct bindings and <var>K</var> names their attributes.</p>
       <div class="derivation">
         <div><span class="formula-label">Start with one count per group for each binding</span><pre><code>Apply(D,
@@ -309,11 +349,13 @@
 
       <h3>Both inputs depend on it</h3>
       <p>Now give each side the same domain <var>D</var>. A row from one binding must never pair with a row from another, even when the original predicate would allow it. Keep that predicate and require agreement on every binding attribute as well.</p>
-      <p>This gives exactly the right pairs for a fixed <var>d</var>. Do they occur the right number of times? Call the multiplicities of a qualifying left and right tuple within that binding <var>a</var> and <var>b</var>.</p>
+      <p>This gives exactly the right pairs for a fixed <var>d</var>. Do they occur the right number of times?</p>
+      <p>Let’s follow one qualifying pair. To make the effect of the domain easy to spot, we’ll abbreviate the other two counts. Use <var>a</var> for the number of copies of the left tuple within this binding and <var>b</var> for the number of copies of the right tuple.</p>
       <div class="argument">
         <div class="count"><span>Before</span><strong>m<sub>D</sub>(d) × a × b</strong></div>
         <div class="count"><span>After</span><strong>(m<sub>D</sub>(d) × a) × (m<sub>D</sub>(d) × b)</strong></div>
-        <p>The rewrite squares the factor for the domain. A binding occurs zero times or once, so <var>m<sub>D</sub>(d)² = m<sub>D</sub>(d)</var>. The products agree.</p>
+        <p>The second line multiplies the count of <var>d</var> by itself. This is called <strong>squaring</strong> a number. We’ll use a raised <var>2</var> as shorthand for it.</p>
+        <p>A binding appears in the domain either zero times or once. Squaring zero gives zero, and squaring one gives one. So <var>m<sub>D</sub>(d)² = m<sub>D</sub>(d)</var>, and the two counts agree.</p>
       </div>
       <p>This is a second use of <a href="#domain">the domain’s uniqueness</a>. With two copies of a binding we would get a factor of four in place of two.</p>
 
@@ -336,8 +378,9 @@
       <p class="eyebrow">06 · Lemma 4.18</p>
       <h2>Why does this work at arbitrary depth?</h2>
       <p>So far, both branches could produce their rows independently once we fixed the surrounding binding. Now let the right branch also need values produced by the left branch. We have a dependent join inside a dependent join.</p>
-      <p>Let <var>D</var> be the current domain. Call the two inputs to the nested join <var>M</var> and <var>R</var>. For each binding <var>d</var>, the middle input yields the bag <var>M[d]</var>. Take a tuple <var>u</var> from that bag.</p>
-      <p>The innermost input <var>R</var> can use attributes of <var>d</var>, of <var>u</var>, or of both. We get <var>R[d, u]</var> by supplying just the attributes <var>R</var> needs from each source.</p>
+      <p>We now have three inputs to keep track of. We’ll keep <var>D</var> for the current domain and <var>R</var> for the innermost expression. Let’s call the new input in the middle <var>M</var>.</p>
+      <p>Pick a binding <var>d</var> from <var>D</var>. Our bracket notation gives us <var>M[d]</var> for the rows the middle expression returns with that binding. Let’s call one of those rows <var>u</var>.</p>
+      <p>The innermost expression can now get values from two places. Let’s extend the brackets to show both. We’ll use <var>R[d, u]</var> for the result when we give <var>R</var> just the values it needs from <var>d</var> and <var>u</var>.</p>
 
       <h3>Change the grouping, keep the order</h3>
       <div class="twoforms">
@@ -387,7 +430,7 @@
         <!-- /figure:associate -->
         <figcaption>Follow the darker join, the one with <var>R</var> on its right. Its left input used to be <var>M</var> alone. Now that input supplies both <var>D</var> and the rows of <var>M</var> for each binding.</figcaption>
       </figure>
-      <p>For any triple <var>(d, u, r)</var>, the multiplicity has the same three factors on either side.</p>
+      <p>To count one output row, let’s name all three parts of it. We’ll use <var>(d, u, r)</var> for the binding, the middle row and the innermost row together. Both arrangements multiply the same three counts.</p>
       <div class="equation">
         <span class="formula-label">Count of a qualifying triple</span>
         <p class="math" role="math" aria-label="Count of d in D times count of u in M given d times count of r in R given d and u"><var>m<sub>D</sub>(d)</var> × <var>m<sub>M[d]</sub>(u)</var> × <var>m<sub>R[d, u]</sub>(r)</var></p>
@@ -397,10 +440,11 @@
 
       <h3 id="free-rule">Which attributes remain free?</h3>
       <p>Consider <code>Apply(M, R)</code> on its own, before the enclosing expression supplies any values. Assume there is no additional join condition. The nested expression needs everything that <var>M</var> needs. It also needs whatever <var>R</var> reads that <var>M</var> cannot supply.</p>
+      <p>To express that last part, we need a way to remove one set of names from another. Let’s use <var>∖</var> for this operation, called <strong>set difference</strong>.</p>
       <div class="equation free-rule">
         <span class="formula-label">Free variables of the nested expression</span>
         <p class="math" role="math" aria-label="The free variables of Apply M R are the free variables of M, together with the free variables of R except the attributes that M supplies.">F(Apply(M, R)) = <span>F(M) ∪ (F(R) ∖ A(M))</span></p>
-        <p>Start with <var>F(R) ∖ A(M)</var>. The symbol ∖ means to remove the names <var>M</var> supplies from the names <var>R</var> needs. Then ∪ combines what’s left with <var>F(M)</var>, keeping each name once.</p>
+        <p>Start inside the parentheses. From the columns <var>R</var> needs, remove the ones <var>M</var> supplies. Then take the union of what’s left and the columns <var>M</var> itself needs from outside.</p>
       </div>
       <p>Why is that enough? Supplying <var>F(M)</var> lets us evaluate <var>M</var>. Take any tuple it produces. Together with the remaining outside values, that tuple supplies every free variable in <var>R</var>.</p>
       <p>And why is each name necessary? Every name we kept has a reference inside the expression and a definition outside it. Each is free by definition.</p>
@@ -417,10 +461,11 @@
       <p>The free variables tell us <em>which attributes</em> to keep. The combined left input tells us <em>which values</em> of those attributes can occur together.</p>
 
       <h3>Why the recursion stops</h3>
-      <p>In a finite expression tree, a <strong>leaf</strong> is an input with no operators below it. The leaves in this algebra can supply their rows independently. So at a leaf we can pair the domain with the input using an ordinary join. This gives the required bag for each binding.</p>
-      <p>At an ordinary operator, a local law reduces the problem to smaller input expressions. At a nested dependent join, first solve the left input under the current binding. The regrouping law then lets us solve the right input under the new binding.</p>
-      <p>Every descent handles a smaller part of the original tree, so we eventually stop. The invariant holds at the leaves. Each operator preserves it if its inputs do. This proves it all the way to the root, the final operator. That form of argument is <strong>structural induction</strong>.</p>
-      <p>Theorem 4.1 restores the original multiplicities. The proof holds at any finite nesting depth.</p>
+      <p>We’ve been solving the same problem on smaller and smaller parts of the query. That’s <strong>recursion</strong>. Why does it end?</p>
+      <p>At the bottom of the tree we reach a <strong>leaf</strong>, an input with no operators below it. The leaves in this algebra can supply their rows independently. So at a leaf we can pair the domain with the input using an ordinary join. This gives the required bag for each binding.</p>
+      <p>For an ordinary operator, the rule for that operator tells us how to handle its inputs. At a nested dependent join, first solve the left input under the current binding. The regrouping law then lets us solve the right input under the new binding.</p>
+      <p>The original tree has a finite number of operators, and each step down takes us closer to a leaf. The invariant holds at the leaves. Each operator preserves it if its inputs do. This proves it all the way to the root, the final operator. That form of argument is <strong>structural induction</strong>.</p>
+      <p>The final join in Theorem 4.1 restores the original number of copies of each row. The same proof works at any finite nesting depth.</p>
       <p class="ref"><a href="https://arxiv.org/pdf/2412.04294v2#page=12">Formalization · Lemma 4.18 and §5</a> <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=11">Algorithm · Figure 6</a></p>
     </section>
 
@@ -428,9 +473,11 @@
       <p class="eyebrow">07 · Why top-down?</p>
       <h2>Which pairs can actually occur?</h2>
       <p>The proof builds from individual operators to the whole expression. The 2025 algorithm rewrites in the opposite direction, starting at the outermost dependency. The order matters because finding a domain is itself a query.</p>
-      <p>Recall how the <a href="#nesting">nested join law</a> builds the next domain from <code>Apply(D, M)</code>. The current domain <var>D</var> supplies bindings to the middle expression <var>M</var>. Suppose the next expression needs an attribute <var>x</var> from <var>D</var> and an attribute <var>y</var> from <var>M</var>. Call a pair <strong>reachable</strong> if it occurs together in that combined input.</p>
+      <p>Recall how the <a href="#nesting">nested join law</a> builds the next domain from <code>Apply(D, M)</code>. The current domain <var>D</var> supplies bindings to the middle expression <var>M</var>.</p>
+      <p>Suppose the next expression needs one column from each side. Let’s call the column from <var>D</var> <var>x</var> and the column from <var>M</var> <var>y</var>. A pair of values <var>(x, y)</var> is <strong>reachable</strong> if they occur together in a row of the combined input.</p>
       <p>If we project both attributes <em>together</em>, we keep precisely the reachable pairs. If we first collect each attribute independently, we lose the information about which values occurred together. Taking their <strong>cross product</strong> pairs every value of one with every value of the other.</p>
-      <p>Suppose there are <var>n</var> distinct values on each side and each value occurs with exactly one partner. The joint domain has <var>n</var> pairs. The product has <var>n²</var>.</p>
+      <p>To see how large the gap can get, suppose each side has the same number of distinct values. Let’s call that number <var>n</var>.</p>
+      <p>If each value occurs with exactly one partner, we need just <var>n</var> pairs. The product pairs each of the <var>n</var> values on one side with all <var>n</var> on the other. That gives us <var>n × n</var> pairs, or <var>n²</var> for short.</p>
       <figure class="pair-figure">
         <!-- figure:pairs -->
         <img width="400" height="228" alt="Two grids with four distinct x values and four distinct y values. Only the four diagonal pairs occur. The product adds the twelve hatched pairs off the diagonal." src="003_top_down_decorrelation/pairs.svg" loading="lazy">
@@ -531,7 +578,7 @@
       <p>If every binding attribute has a valid representative, the optimizer can consider copying those columns instead. This can produce answers for values outside the domain. Under the conditions of the <a href="#domain">domain theorem</a>, the final join discards them.</p>
       <details class="note">
         <summary>Why keep the equality after substituting a column?</summary>
-        <p>Take a domain with one attribute <var>b</var>. Suppose the filter requires <code>b = a</code> for a local attribute <var>a</var> of the same type, and equality here guarantees the same value.</p>
+        <p>Let’s call the domain’s only column <var>b</var> and a column of the local input <var>a</var>. Suppose the filter requires <code>b = a</code>. The two columns have the same type, and equality here guarantees the same value.</p>
         <p>For a fixed local row, at most one binding can pass. Its value must be <var>a</var>, and the domain has no duplicates. Copying <var>a</var> to a fresh binding column produces that candidate once per local occurrence. Keep the comparison with the copy.</p>
         <p>When the candidate is outside the requested domain, the join back removes it. If the comparison could equate <em>different</em> binding values, the argument for copying one value would fail.</p>
         <p>With SQL equality, <code>a = a</code> still rejects a NULL. Dropping that test could admit a row the original predicate rejected. The equality used to filter rows and the comparison used to match binding copies serve different purposes.</p>
@@ -550,12 +597,12 @@
       </details>
       <h3>Which legal rewrite costs less?</h3>
       <p>Suppose only a small fraction of the right rows have a binding in the domain. Joining with the domain early can keep the rest out of an expensive operation. If nearly every row qualifies, copying a proven representative may save the cost of building and joining the domain.</p>
-      <p>Repetition matters too. If a left input has <var>N</var> rows and just <var>B</var> distinct bindings, there are only <var>B</var> different inputs to the inner expression. When <var>B = N</var>, sharing answers across identical bindings buys nothing. A join can still be cheaper than separate evaluations.</p>
+      <p>Repetition matters too. Compare the number of left rows with the number of distinct bindings they supply. The more rows share a binding, the more often we can reuse its answer. If every row supplies a different binding, there’s nothing to reuse. A join can still be cheaper than separate evaluations.</p>
       <p><strong>Estimates help choose between equivalent plans.</strong> They cannot establish that a column is unique or that a predicate can move. Those require guarantees about the query or its inputs.</p>
       <details class="note" id="properties">
         <summary>Which property justified each step?</summary>
         <dl class="cases">
-          <div><dt><a href="#meaning">Independence</a></dt><dd>The right input needs no value from the left. Use an ordinary join.</dd></div>
+          <div><dt><a href="#independence">Independence</a></dt><dd>The right input needs no value from the left. Use an ordinary join.</dd></div>
           <div><dt><a href="#simple">Movable test</a></dt><dd>Every outer reference is in a filter that can reach the join. Test the pairs there.</dd></div>
           <div><dt><a href="#domain">Repeated bindings</a></dt><dd>Equal bindings give equal answers. Use each binding once and keep the original bag for joining back.</dd></div>
           <div><dt><a href="#unique">Unique bindings</a></dt><dd>If the binding attributes already distinguish all input occurrences, projection alone gives one copy of each binding.</dd></div>
@@ -570,7 +617,9 @@
     <section id="scope">
       <p class="eyebrow">09 · A symbolic derivation</p>
       <h2>A reference can skip two levels</h2>
-      <p>Give four nested query levels names, from <var>Q₀</var> on the outside to <var>Q₃</var> on the inside. Each level contains the next. The first three define <var>x</var>, <var>y</var> and <var>z</var> respectively.</p>
+      <p>Once several queries are nested, “the outer query” could mean the immediate parent or a query several levels out. Let’s number the levels so we can point to exactly the one we mean.</p>
+      <p>We’ll call the outermost query <var>Q₀</var> and use the subscript to count how many levels in we’ve gone. Inside <var>Q₀</var> is <var>Q₁</var>, inside <var>Q₁</var> is <var>Q₂</var>, and inside <var>Q₂</var> is <var>Q₃</var>.</p>
+      <p>We’ll give each of the first three levels a column of its own. <var>Q₀</var> defines <var>x</var>, <var>Q₁</var> defines <var>y</var> and <var>Q₂</var> defines <var>z</var>.</p>
       <p>If each inner level reads only the attribute of its immediate parent, each parent supplies the entire binding for its child. Now change which definition the innermost query reads.</p>
       <p>Consider a single reference that skips both intervening queries. <var>Q₃</var> reads <var>x</var>. Only <var>Q₀</var> defines it, so <var>x</var> is free in <var>Q₃</var>.</p>
       <p>Now include <var>Q₂</var>. It defines <var>z</var>, which doesn’t help with <var>x</var>. Include <var>Q₁</var> and we gain <var>y</var>. We still need <var>x</var>. Only when we include <var>Q₀</var> do we have its definition.</p>
@@ -599,7 +648,7 @@
         <figcaption>Only the innermost query reads <var>x</var> directly. Each enclosing expression that still lacks its definition has <var>x</var> in its set of free variables, <var>F(Q)</var>.</figcaption>
       </figure>
       <p>There are three boundaries and only one supplier. In this case <var>Q₃</var> uses nothing from <var>Q₂</var>. Their join needs no value from the immediate parent. The dependence of <var>Q₃</var> on <var>Q₀</var> remains.</p>
-      <p>So a skipped level doesn’t require a new domain just because a reference passes through it. The <a href="#meaning">independence rule</a> applies at that boundary while the enclosing rewrite handles <var>x</var>.</p>
+      <p>So a skipped level doesn’t require a new domain just because a reference passes through it. The <a href="#independence">independence rule</a> applies at that boundary while the enclosing rewrite handles <var>x</var>.</p>
 
       <div class="explorer" id="references">
         <h3>Which values have to come from outside?</h3>
@@ -641,6 +690,7 @@
       <h2>Follow the mixed case down and back up</h2>
       <p>The innermost query now needs two values, one from the outermost query and one from its immediate parent. The following derivation always uses this mixed pattern.</p>
       <p>Each query contributes one column. The three dependent joins pair rows without any additional test. Keeping all four columns lets us check the multiplicity of any result.</p>
+      <p>Let’s use lowercase letters for the columns and capitals for the expressions that produce them. We’ll put the outer values each expression reads in brackets. For instance, <var>Y[x]</var> tells us that the expression producing <var>y</var> uses the current value of <var>x</var>.</p>
 
       <ol class="chain">
         <li><b>Q₀</b><span><var>X</var> supplies <var>x</var>.</span></li>
@@ -650,7 +700,8 @@
       </ol>
 
       <p><var>Q₂</var> needs <var>y</var> for its own calculation and <var>x</var> for the query inside it. Yet the innermost calculation can leave <var>y</var> out. Where does <var>y</var> go?</p>
-      <p>Each column has a fixed position in the drawings. Watch the gap where <var>y</var> disappears. The subscripts identify the query level.</p>
+      <p>Each column has a fixed position in the drawings. Watch the gap where <var>y</var> disappears.</p>
+      <p>At each level we need names for three tables. Let’s use the letter to say what the table holds and the subscript to say which level it belongs to.</p>
       <dl class="trace-key">
         <div><dt>D</dt><dd>Distinct bindings</dd></div>
         <div><dt>P</dt><dd>Rows kept for joining back</dd></div>
@@ -939,7 +990,8 @@
 
       <h3 id="eliminate">Where does the last dependency go?</h3>
       <p>The brackets in <var>W[x, z]</var> describe the answer we need. They leave open how to produce it. To finish the derivation, suppose each inner expression is a filter on an independent input.</p>
-      <p>Call those inputs <var>Y₀</var>, <var>Z₀</var> and <var>W₀</var>. Use <var>p</var>, <var>q</var> and <var>s</var> for the original tests. Each test receives its outer values as columns of the domain on the left. Its other values come from the independent input on the right.</p>
+      <p>To distinguish each input from its filtered result, let’s call the inputs <var>Y₀</var>, <var>Z₀</var> and <var>W₀</var>. Here the zero means “before filtering.” We’ll call the three tests <var>p</var>, <var>q</var> and <var>s</var>, in that order.</p>
+      <p>Each test receives its outer values as columns of the domain on the left. Its other values come from the independent input on the right.</p>
       <div class="ordinary">
         <div><code>P₁ = Join(D₁, Y₀, p)</code><span>Test <var>p(x, y)</var> on each pair.</span></div>
         <div><code>P₂ = Join(D₂, Z₀, q)</code><span>Test <var>q(y, z)</var>. Keep <var>x</var> from <var>D₂</var>.</span></div>
@@ -1015,7 +1067,7 @@
         <h3><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=1">Improving Unnesting of Complex Queries</a></h3>
         <p><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=6">Section 2.3</a> explains the cost of forming independent domains. <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=8">Section 3</a> turns the algebra into a traversal. <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=16">Section 4</a> extends it to more complex SQL.</p>
       </div>
-      <p class="conclusion">Fix one binding. Does each possible answer row occur exactly as many times as it did before the rewrite? If that holds for every binding, the domain theorem gives each occurrence of each outer row its own copy of the answer. The same argument works at any depth.</p>
+      <p class="conclusion">Pick any one binding. Does each possible answer row occur exactly as many times as it did before the rewrite? If that holds for every binding, the domain theorem gives each occurrence of each outer row its own copy of the answer. The same argument works at any depth.</p>
       <nav class="related" aria-label="Companion explainers">
         <a href="002_how_decorrelation_works.html#rewrite">Follow a SQL rewrite in DataFusion</a>
         <a href="001_neumann_subquery_correlation.html#code-walkthrough">See how the draft implements it</a>
@@ -1032,20 +1084,21 @@
 <dialog id="notation" aria-labelledby="key-title">
   <div class="dialog-head"><h2 id="key-title">Notation</h2><form method="dialog"><button autofocus>Close</button></form></div>
   <dl class="key-list">
-    <div><dt><var>t, ℓ, r</var></dt><dd>A tuple (one row), a left tuple and a right tuple.</dd></div>
-    <div><dt><var>m<sub>R</sub>(t)</var></dt><dd>The number of times <var>t</var> appears in <var>R</var>, also called its multiplicity.</dd></div>
-    <div><dt><var>A(R)</var></dt><dd>The attributes (columns) that <var>R</var> produces.</dd></div>
-    <div><dt><var>F(R)</var></dt><dd>Free variables. Attributes used inside <var>R</var> and defined outside it.</dd></div>
-    <div><dt><var>R[d]</var></dt><dd>The result with values from the binding <var>d</var> supplied to the free variables.</dd></div>
-    <div><dt><code>Apply(L, R)</code></dt><dd>The dependent join. Each left occurrence pairs with the right rows for its binding.</dd></div>
-    <div><dt><var>K</var></dt><dd>Binding attributes. <var>A(L) ∩ F(R)</var> means the names in both sets.</dd></div>
-    <div><dt><var>D = Π<sub>K</sub>(L)</var></dt><dd>The domain. Project <var>L</var> onto <var>K</var> and keep each distinct tuple once.</dd></div>
-    <div><dt><var>⋈<sub>K</sub></var></dt><dd>An ordinary join that matches every binding attribute and keeps one copy of each matched column.</dd></div>
-    <div><dt><var>p</var></dt><dd>A predicate. <code>Filter(p, T)</code> keeps rows that pass it. <code>Join(L, T, p)</code> keeps pairs that pass it.</dd></div>
-    <div><dt><var>G ∪ K</var></dt><dd>The union of two sets. Here it combines the original grouping attributes with the binding attributes.</dd></div>
-    <div><dt><var>F(R) ∖ A(M)</var></dt><dd>Set difference. The attributes <var>R</var> needs from outside after removing the ones <var>M</var> supplies.</dd></div>
-    <div><dt><var>M[d]</var></dt><dd>The middle input for binding <var>d</var>. Its tuple <var>u</var> supplies the nearer values in <var>R[d, u]</var>.</dd></div>
-    <div><dt><var>Q, P, T</var></dt><dd>In the derivation, <var>Q</var> is a query level. <var>P</var> keeps the bag for joining back. <var>T</var> holds results with their binding.</dd></div>
+    <div><dt><var>t, ℓ, r</var></dt><dd>A tuple is a row. We use <var>t</var> for any row, <var>ℓ</var> for a row on the left of a join and <var>r</var> for one on the right.</dd></div>
+    <div><dt><var>m<sub>R</sub>(t)</var></dt><dd>How many times does <var>t</var> appear in the result of <var>R</var>? That’s its multiplicity. Change the subscript to count the same row in another result.</dd></div>
+    <div><dt><var>A(R)</var></dt><dd>Which columns does <var>R</var> return? These are its output attributes. Together they form its schema.</dd></div>
+    <div><dt><var>F(R)</var></dt><dd>Which columns does <var>R</var> need the surrounding query to supply? These are its free variables.</dd></div>
+    <div><dt><var>R[d]</var></dt><dd>Evaluate <var>R</var> with the values in <var>d</var>. We call <var>d</var> a binding because it gives each free variable a value.</dd></div>
+    <div><dt><code>Apply(L, R)</code></dt><dd>For each row of <var>L</var>, use its values to evaluate <var>R</var> and pair that row with each result. This is a dependent join.</dd></div>
+    <div><dt><var>p</var></dt><dd>We use <var>p</var> for a test. <code>Filter(p, T)</code> keeps rows of <var>T</var> that pass it. <code>Join(L, T, p)</code> keeps pairs that pass it.</dd></div>
+    <div><dt><var>K</var></dt><dd>The binding columns. To find them, take the intersection <var>A(L) ∩ F(R)</var>. Keep the columns that <var>L</var> returns and <var>R</var> needs.</dd></div>
+    <div><dt><var>D = Π<sub>K</sub>(L)</var></dt><dd>To get the domain <var>D</var>, keep only the columns in <var>K</var> from the rows of <var>L</var>. Keep one copy of each distinct combination of values.</dd></div>
+    <div><dt><var>⋈<sub>K</sub></var></dt><dd>Join rows that agree on every column in <var>K</var>. Keep one copy of each matched column.</dd></div>
+    <div><dt><var>G ∪ K</var></dt><dd>Take the union of the grouping columns <var>G</var> and the binding columns <var>K</var>. Include every column from either set once.</dd></div>
+    <div><dt><code>CountBy</code></dt><dd>In <code>CountBy(G, T)</code>, group the rows of <var>T</var> by the columns in <var>G</var> and count the rows in each group that occurs.</dd></div>
+    <div><dt><var>F(R) ∖ A(M)</var></dt><dd>Which columns does <var>R</var> still need from outside once <var>M</var> supplies its columns? We use ∖ to remove those already supplied.</dd></div>
+    <div><dt><var>R[d, u]</var></dt><dd>Evaluate <var>R</var> with values from two sources, the outer binding <var>d</var> and a row <var>u</var> from the middle expression <var>M[d]</var>.</dd></div>
+    <div><dt><var>Q, D, P, T</var></dt><dd>In the four-level example, the subscript tells us the level. We use <var>Q</var> for the query, <var>D</var> for its domain, <var>P</var> for rows kept for joining back and <var>T</var> for results with their bindings.</dd></div>
   </dl>
 </dialog>
 </body>
