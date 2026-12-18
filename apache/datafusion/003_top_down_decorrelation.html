@@ -86,8 +86,8 @@
       <p>Now suppose the rewrite removes duplicates. We can cross off the first pair, but the second copy in the original result has no match. The answers differ.</p>
 
       <h3 id="sets-and-bags">Sets, bags and repeated rows</h3>
-      <p>In a <strong>set</strong>, each row appears at most once. In a <strong>bag</strong>, the same row can appear more than once. <strong>Order doesn’t matter in either.</strong></p>
-      <p>The two results in our example contain the same set of rows. They differ as bags because the rewrite drops the second copy.</p>
+      <p>A <strong>set</strong> contains at most one copy of each row. A <strong>bag</strong> can contain multiple copies of the same row. <strong>Order doesn’t matter in either.</strong></p>
+      <p>The two results in our example have the same set of rows. They differ as bags because the rewrite drops the second copy.</p>
       <p>In Neumann’s proofs, a relation is a bag of rows, so every copy matters.</p>
       <p>The papers use <strong>tuple</strong> for a row and <strong>attribute</strong> for a named column. The number of times a tuple appears in a relation is its <strong>multiplicity</strong>. A tuple that never appears has multiplicity zero.</p>
 
