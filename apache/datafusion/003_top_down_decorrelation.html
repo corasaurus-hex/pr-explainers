@@ -65,7 +65,8 @@
 
       <h3>Rows and multiplicities</h3>
       <p>A <strong>tuple</strong> is a row. It assigns one value to each of its named columns, or <strong>attributes</strong>. A relation is a <strong>bag</strong> of tuples with the same attributes. A bag allows repeated tuples.</p>
-      <p>Write <var>m<sub>R</sub>(t)</var> for the number of occurrences of tuple <var>t</var> in relation <var>R</var>. This count is its <strong>multiplicity</strong>. An absent tuple has count zero. A set is the special case where no count exceeds one.</p>
+      <p>A tuple’s <strong>multiplicity</strong> is the number of times it appears in a relation. For a tuple <var>t</var> in a relation <var>R</var>, that count is <var>m<sub>R</sub>(t)</var>.</p>
+      <p>If <var>t</var> is absent, its multiplicity is zero. In a <strong>set</strong>, each tuple appears at most once.</p>
       <p>Assume for now that each expression has a well-defined result whenever we supply its inputs. Equal inputs give equal results. Only the output bag matters. We’ll return to <a href="#observations">what happens when the number of evaluations matters too</a>.</p>
 
       <h3>What does an expression need?</h3>
@@ -76,14 +77,14 @@
       </dl>
       <p>Each name identifies one definition. If two definitions have the same spelling, assign one a fresh name and update its uses.</p>
       <p>When <var>F(R)</var> is empty, <var>R</var> is <strong>closed</strong>. Otherwise we need a <strong>binding</strong>, a tuple giving a value to each free variable.</p>
-      <p>Write <var>R[d]</var> for the result of evaluating <var>R</var> with binding <var>d</var>. The paper writes <code>bind(R, d)</code>.</p>
+      <p>Evaluating <var>R</var> with the binding <var>d</var> gives us <var>R[d]</var>. Neumann calls this <code>bind(R, d)</code>.</p>
       <p>A correlated subquery has free variables. Its enclosing query can supply all of them, so the whole expression can still be closed.</p>
 
       <h3>The dependent join</h3>
       <p>A <strong>join</strong> combines rows from two inputs. Call the left input <var>L</var> and the right expression <var>R</var>. Give their output attributes disjoint names so that we can tell which side supplies each one.</p>
       <p>Hold fixed any values already supplied by enclosing expressions. For this step, leave those names out of <var>F(R)</var>. Suppose <var>L</var> supplies every remaining free variable of <var>R</var>.</p>
       <p>Take a tuple <var>ℓ</var> from <var>L</var>. Keep just its values for the attributes in <var>F(R)</var>. Call that binding <var>d</var>.</p>
-      <p>The <strong>dependent join</strong> pairs each occurrence of <var>ℓ</var> with each occurrence of a tuple <var>r</var> from <var>R[d]</var>. We’ll write <code>Apply(L, R)</code> for this operation. The pair <var>(ℓ, r)</var> is one output tuple containing both sets of columns.</p>
+      <p>The <strong>dependent join</strong> <code>Apply(L, R)</code> pairs each occurrence of <var>ℓ</var> with each occurrence of a tuple <var>r</var> from <var>R[d]</var>. The pair <var>(ℓ, r)</var> is one output tuple containing both sets of columns.</p>
       <div class="equation">
         <span class="formula-label">Multiplicity of the pair (ℓ, r)</span>
         <p class="math" role="math" aria-label="The count of the left tuple times the count of the right tuple under binding d"><var>m<sub>L</sub>(ℓ)</var> × <var>m<sub>R[d]</sub>(r)</var></p>
@@ -270,7 +271,7 @@
       <p>Fix <var>d</var>. Within its rows, the added attributes are constant. They cannot split one of the original groups. Outside those rows, every other binding differs on at least one added attribute. It cannot contribute to any of <var>d</var>’s groups.</p>
       <p>Within each group, ignoring the added binding columns leaves the original rows with their original multiplicities. An aggregate that reads only its original arguments gives the same answer.</p>
       <h3 id="count-rewrite">Keep the filter before the count</h3>
-      <p>Return to the <a href="#simple">filter below a count</a>. Write <code>CountBy(G, T)</code> for counting the rows in each group present in <var>T</var>. The filter’s input <var>T</var> is independent. Only its test <var>p</var> uses the binding.</p>
+      <p>Return to the <a href="#simple">filter below a count</a>. Here <code>CountBy(G, T)</code> counts the rows in each group present in <var>T</var>. The filter’s input <var>T</var> is independent. Only its test <var>p</var> uses the binding.</p>
       <p>As before, <var>D</var> contains the distinct bindings and <var>K</var> names their attributes.</p>
       <div class="derivation">
         <div><span class="formula-label">Start with one count per group for each binding</span><pre><code>Apply(D,
@@ -336,7 +337,7 @@
       <h2>Why does this work at arbitrary depth?</h2>
       <p>So far, both branches could produce their rows independently once we fixed the surrounding binding. Now let the right branch also need values produced by the left branch. We have a dependent join inside a dependent join.</p>
       <p>Let <var>D</var> be the current domain. Call the two inputs to the nested join <var>M</var> and <var>R</var>. For each binding <var>d</var>, the middle input yields the bag <var>M[d]</var>. Take a tuple <var>u</var> from that bag.</p>
-      <p>The innermost input can use attributes of <var>d</var>, of <var>u</var>, or of both. Write <var>R[d, u]</var> for the result with the attributes it uses supplied from these two sources.</p>
+      <p>The innermost input <var>R</var> can use attributes of <var>d</var>, of <var>u</var>, or of both. We get <var>R[d, u]</var> by supplying just the attributes <var>R</var> needs from each source.</p>
 
       <h3>Change the grouping, keep the order</h3>
       <div class="twoforms">
@@ -1032,7 +1033,7 @@
   <div class="dialog-head"><h2 id="key-title">Notation</h2><form method="dialog"><button autofocus>Close</button></form></div>
   <dl class="key-list">
     <div><dt><var>t, ℓ, r</var></dt><dd>A tuple (one row), a left tuple and a right tuple.</dd></div>
-    <div><dt><var>m<sub>R</sub>(t)</var></dt><dd>The multiplicity of <var>t</var> in <var>R</var>. A bag permits repeats. A set has at most one copy.</dd></div>
+    <div><dt><var>m<sub>R</sub>(t)</var></dt><dd>The number of times <var>t</var> appears in <var>R</var>, also called its multiplicity.</dd></div>
     <div><dt><var>A(R)</var></dt><dd>The attributes (columns) that <var>R</var> produces.</dd></div>
     <div><dt><var>F(R)</var></dt><dd>Free variables. Attributes used inside <var>R</var> and defined outside it.</dd></div>
     <div><dt><var>R[d]</var></dt><dd>The result with values from the binding <var>d</var> supplied to the free variables.</dd></div>
