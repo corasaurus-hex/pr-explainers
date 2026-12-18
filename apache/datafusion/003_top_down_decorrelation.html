@@ -62,11 +62,17 @@
     <section id="meaning">
       <p class="eyebrow">01 · Definitions</p>
       <h2>What is a relational expression?</h2>
-      <p>An <strong>expression</strong> describes a calculation. When we carry it out, we <strong>evaluate</strong> the expression. Adding two numbers, for instance, gives us another number.</p>
-      <p>A <strong>relational expression</strong> gives us a table. We call that table a <strong>relation</strong>. Every row has the same named columns, and the table keeps those columns even when it has no rows.</p>
-      <p>A whole query can be a relational expression. So can a single step in a query, such as filtering a table.</p>
-      <p>To filter a table, we evaluate a condition called a <strong>predicate</strong> for each row. In SQL, the answer for any one row can be true, false or unknown.</p>
-      <p>The <strong>filter</strong> keeps only the rows for which the predicate was true. The result is another table. We can use it in the next step of the query without ever saving it.</p>
+      <p>An <strong>expression</strong> describes a calculation. <strong>Evaluating</strong> the expression produces a value. For a <strong>relational expression</strong>, that value is a whole table.</p>
+      <p>We can evaluate an expression like <code>7</code> without any inputs. We call it a <strong>literal</strong> because its value appears directly in the query.</p>
+      <p>Many expressions need one or more <strong>inputs</strong>. To evaluate a column reference, for instance, we supply a row and read the value in the named column.</p>
+      <p>The comparison in our subquery takes two inputs. One value comes from an inner row and the other from an outer row.</p>
+      <p>That comparison is a <strong>predicate</strong>, an expression that tests a condition. Evaluating it produces a truth value, which in SQL can be true, false or unknown.</p>
+
+      <h3 id="filter-result">How a filter uses a predicate</h3>
+      <p>For a given outer row, one input to the comparison stays the same. The other comes from each inner row in turn. A <strong>filter</strong> keeps only the inner rows for which the comparison is true.</p>
+      <p>Evaluating the predicate gives us one truth value per inner row. Evaluating the whole filter expression gives us a table, also called a <strong>relation</strong>.</p>
+      <p>The result has the same named columns as the inner table, even if the filter keeps no rows.</p>
+      <p>We can use that table as input to another operation without ever saving it. This lets us build a relational expression for an entire query by combining smaller expressions.</p>
       <p>A filter is one example of a <strong>relational operator</strong>, an operation that takes one or more tables as input and produces a table. <strong>Relational algebra</strong> is a language for describing queries by combining these operators.</p>
       <p>Often, several expressions can give us the same answer. Replacing one expression with another is a <strong>rewrite</strong>.</p>
 
