@@ -2,13 +2,29 @@
 
 Interactive design walkthroughs for open-source pull requests.
 
+[How a subquery becomes a join](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html) starts with three students and four exams. [Move the filter](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#filter) before [working through the minimum query](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#rewrite). The [two recorded plans](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#evidence) show which rewrites the draft used.
+
 [DataFusion top-down decorrelation](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html) · [What changed in the branch](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html#breakdown)
 
 Each explainer lives at `<upstream-org>/<upstream-repo>/<number>_<name>.html`. Its assets live in the sibling directory with the same name, minus the extension. GitHub Pages publishes the `main` branch from the repository root.
 
 For a local preview, run `python3 -m http.server 8000 --bind 127.0.0.1` at the repository root. Open [the directory](http://127.0.0.1:8000/) and choose a guide. The plan viewer fetches JSON over HTTP.
 
-## How the DataFusion guide is organized
+## Reproducing the student examples
+
+Run [the SQL file](apache/datafusion/002_how_decorrelation_works/examples.sql) in a fresh DataFusion session at [ae09b2e37](https://github.com/corasaurus-hex/datafusion/tree/ae09b2e37b2f28d6530c88e3487b43143183e214). It enables top-down decorrelation and sets one target partition. The queries include deliberate counterexamples. The last query must report a scalar cardinality error.
+
+Compare rows and duplicate counts with [the recorded results](apache/datafusion/002_how_decorrelation_works/runs.txt). To reproduce a plan, prefix its query with `EXPLAIN VERBOSE` after running the setup. The drawings show equivalent transformations. The recordings show the plan stages DataFusion emitted for this input.
+
+The [null ID case](apache/datafusion/002_how_decorrelation_works/nullable-id.sql) uses a separate fresh session. All three queries should return zero rows. The last scalar query instead raises an Arrow error at this revision. The [recording](apache/datafusion/002_how_decorrelation_works/nullable-id.txt) includes the plan before and after filter pushdown.
+
+To change the plan drawings, edit [draw.py](apache/datafusion/002_how_decorrelation_works/draw.py). With uv and librsvg installed, regenerate the SVGs, 8× PNGs and embedded source from the repository root.
+
+```sh
+uv run apache/datafusion/002_how_decorrelation_works/draw.py
+```
+
+## How the DataFusion implementation guide is organized
 
 The [guide](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/001_neumann_subquery_correlation.html) has two entry points. A reader learning decorrelation needs a sequence. A maintainer assessing one change needs a way to look it up. [Diátaxis](https://diataxis.fr/) separates explanation, tutorials and reference along those lines.
 

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="352" height="325" viewBox="0 0 352 325" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+  <title id="title">An inner join matches IDs and exams. Grouping and the join back preserve ties.</title>
+  <rect width="352" height="325" fill="#f0f5f4" rx="8"/>
+  <g data-op="Keep matching grades" transform="translate(176 9)">
+    <rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#103f34">Keep matching grades</text>
+    <text y="37" font-size="14" fill="#225844">grade = minimum</text>
+  </g>
+  <path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="Join back to L" transform="translate(176 74)">
+    <rect x="-103" width="206" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#ffffff">Join back to L</text>
+    <text y="37" font-size="14" fill="#d6edfa">on student ID</text>
+  </g>
+  <path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="Exam rows · L" transform="translate(88 139)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#152f42">Exam rows · L</text>
+    <text y="37" font-size="14" fill="#3c5462">IDs  1, 1, 1, 2</text>
+  </g>
+  <path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="minimum" transform="translate(264 139)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#103f34">Group by ID</text>
+    <text y="37" font-size="14" fill="#225844">minimum per ID</text>
+  </g>
+  <path d="M264 186 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="pair" transform="translate(264 204)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#ffffff">Inner join</text>
+    <text y="37" font-size="14" fill="#d6edfa">on e2.sid = d.id</text>
+  </g>
+  <path d="M264 251 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <path d="M38 186 V265" fill="none" stroke="#4272af" stroke-dasharray="3 3" stroke-width="2"/>
+  <path d="M33 262 l5 7 5 -7" fill="#4272af"/>
+  <g data-op="IDs from L · D" transform="translate(88 269)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#dce7ff" stroke="#4272af" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#1e457c">IDs from L · D</text>
+    <text y="37" font-size="14" fill="#315587">1, 2</text>
+  </g>
+  <path d="M264 251 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="Exams" transform="translate(264 269)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#152f42">Exams</text>
+    <text y="37" font-size="14" fill="#3c5462">4 rows · e2</text>
+  </g>
+</svg>

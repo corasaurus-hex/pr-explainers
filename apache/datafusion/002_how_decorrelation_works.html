@@ -1,0 +1,1790 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Follow a correlated subquery through a DataFusion plan. Move a filter, keep both tied grades and see when equal inputs need separate work.">
+  <title>How a subquery becomes a join · Apache DataFusion · PR Explainers</title>
+  <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="002_how_decorrelation_works/reader.css">
+  <script defer src="002_how_decorrelation_works/reader.js"></script>
+</head>
+<body id="start">
+<a class="skip" href="#one-student">Skip to the first example</a>
+<header class="mast">
+  <div class="wrap bar">
+    <a class="brand" href="../../index.html"><span aria-hidden="true">⋈</span> PR Explainers</a>
+    <span class="project">Apache DataFusion</span>
+    <a class="original" href="001_neumann_subquery_correlation.html">Implementation guide</a>
+    <a class="jump" href="#contents">Contents <span aria-hidden="true">↓</span></a>
+  </div>
+  <div id="progress"></div>
+</header>
+<main class="wrap">
+  <header class="intro">
+    <div>
+      <p class="kicker">Apache DataFusion &nbsp; / &nbsp; Decorrelation</p>
+      <h1>How a subquery <br>becomes a join<span>.</span></h1>
+      <p class="lead">Ada earned 70, 70 and 90 on three exams. We want every exam tied for her lowest grade. Can the database find her minimum once and still give us both 70s?</p>
+    </div>
+    <div class="starting">
+      <p>A <strong>subquery</strong> is a query inside another query. When the inner query uses a value from the outer row, such as Ada’s student ID, we call it <strong>correlated</strong>.</p>
+      <p><strong>Decorrelation</strong> rewrites that dependency so the database can work on many rows together. It has to preserve every answer, including repeats.</p>
+      <div class="links"><a href="#one-student">Start with one student</a><a href="#rewrite">Step through the plan</a></div>
+    </div>
+  </header>
+  <div class="layout">
+  <nav id="contents" aria-label="Contents" tabindex="-1">
+    <div class="nav-title"><a href="#start">How a subquery becomes a join</a></div>
+      <p>Start with rows</p>
+      <a href="#one-student"><span>01</span>One student at a time</a>
+      <a href="#one-flag"><span>02</span>Pairs or a yes/no answer?</a>
+      <a href="#filter"><span>03</span>Move a filter</a>
+      <p>Change the plan</p>
+      <a href="#lowest"><span>04</span>Tied grades</a>
+      <a href="#domain"><span>05</span>Distinct inputs</a>
+      <a href="#rewrite"><span>06</span>Step through the plan</a>
+      <a href="#duplicates"><span>07</span>Repeated rows</a>
+      <p>Change one assumption</p>
+      <a href="#empty"><span>08</span>Missing rows and NULL</a>
+      <a href="#partition"><span>09</span>First row per student</a>
+      <a href="#nested"><span>10</span>Nested queries</a>
+      <a href="#volatility"><span>11</span>Volatile calls</a>
+      <a href="#demand"><span>12</span>Skipped work and errors</a>
+      <p>Execution choices</p>
+      <a href="#read"><span>13</span>Reading the input</a>
+      <a href="#evidence"><span>14</span>Two DataFusion plans</a>
+      <a href="#engines"><span>15</span>DataFusion and DuckDB</a>
+  </nav>
+  <div class="story">
+<section class="chapter" id="one-student">
+  <div class="counter">01 <span>/</span> One student at a time</div>
+  <h2>What does the inner query need?</h2>
+  <p>Start with a smaller question. <strong>Which students took at least one exam?</strong></p>
+  <p>The outer query reads <code>students</code>. For each student, the inner query looks in <code>exams</code>. An exam belongs to a student when its <code>sid</code> matches the student’s <code>id</code>.</p>
+  <div class="tables inputs">
+    <table>
+      <caption>students</caption>
+      <thead><tr><th>id</th><th>name</th></tr></thead>
+      <tbody><tr><td>1</td><td>Ada</td></tr><tr><td>2</td><td>Ben</td></tr><tr><td>3</td><td>Cy</td></tr></tbody>
+    </table>
+    <table>
+      <caption>exams</caption>
+      <thead><tr><th>sid</th><th>course</th><th>grade</th></tr></thead>
+      <tbody><tr><td>1</td><td>Art</td><td>70</td></tr><tr><td>1</td><td>Bio</td><td>70</td></tr><tr><td>1</td><td>CS</td><td>90</td></tr><tr><td>2</td><td>Art</td><td>80</td></tr></tbody>
+    </table>
+  </div>
+  <p>In this SQL, <code>s</code> names the current student row and <code>e</code> an exam. The inner query returns a <code>1</code> for each match. <code>EXISTS</code> asks whether <em>any</em> row came back. The value in it doesn’t matter.</p>
+  <pre class="sql" data-sql="exists"><code>SELECT s.name
+FROM students s
+WHERE EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id
+)
+ORDER BY s.name;</code></pre>
+  <p>Look at <code>e.sid = s.id</code>. The inner <code>FROM</code> supplies <code>e.sid</code>. Where could it get <code>s.id</code>? Only the outer query has that column. This use of <code>s.id</code> is an <strong>outer reference</strong>.</p>
+  <div class="experiment choice" data-label="Pick a student">
+    <h3>Which exams does this student have?</h3>
+    <div data-option="Ada">
+      <p class="test-line">Ada supplies <b>1</b> <code>WHERE e.sid = 1</code></p>
+      <div class="chips"><span>Art · 70</span><span>Bio · 70</span><span>CS · 90</span></div>
+      <p>Three exams qualify. <strong>Keep Ada once.</strong> The outer query asked whether she has an exam, so a second match adds nothing.</p>
+    </div>
+    <div data-option="Ben">
+      <p class="test-line">Ben supplies <b>2</b> <code>WHERE e.sid = 2</code></p>
+      <div class="chips"><span>Art · 80</span></div>
+      <p>Only the Art exam with grade 80 qualifies. <strong>Keep Ben once.</strong> Ada’s Art exam has the same course name but a different student ID.</p>
+    </div>
+    <div data-option="Cy">
+      <p class="test-line">Cy supplies <b>3</b> <code>WHERE e.sid = 3</code></p>
+      <div class="chips"><span class="none">No matching exam</span></div>
+      <p>The exams table has rows, but none has student ID 3. <strong>Leave Cy out.</strong> This is the difference between an empty table and an empty result for one student.</p>
+    </div>
+  </div>
+  <p>The result is <strong>Ada and Ben</strong>. Trying one student at a time tells us which answer is right. It could also mean searching the same exams again for every student. Can we find the matching IDs once and use them for everyone?</p>
+  <details class="aside">
+    <summary>What would make this subquery independent?</summary>
+    <p>Drop the <code>WHERE</code> inside the parentheses. The question becomes “Does anyone have an exam?” All three students pass, including Cy, because the exams table has four rows.</p>
+    <pre class="sql" data-sql="any"><code>SELECT s.name
+FROM students s
+WHERE EXISTS (SELECT 1 FROM exams e)
+ORDER BY s.name;</code></pre>
+    <p>One answer works for everyone because the inner query reads no student ID.</p>
+  </details>
+  <details class="aside" id="setup">
+    <summary>Use these tables in DataFusion</summary>
+    <p>Use a fresh session at the <a href="https://github.com/corasaurus-hex/datafusion/tree/ae09b2e37b2f28d6530c88e3487b43143183e214">draft revision ae09b2e37</a>. Run this setup once, then any example. The draft’s experimental setting defaults to off. The second setting keeps these recorded plans to one target partition.</p>
+    <pre class="sql" data-sql="setup"><code>SET datafusion.optimizer.enable_top_down_decorrelation = true;
+SET datafusion.execution.target_partitions = 1;
+
+CREATE TABLE students AS
+SELECT * FROM (VALUES
+  (1, 'Ada'), (2, 'Ben'), (3, 'Cy')
+) AS t(id, name);
+
+CREATE TABLE exams AS
+SELECT * FROM (VALUES
+  (1, 'Art', 70), (1, 'Bio', 70),
+  (1, 'CS', 90),  (2, 'Art', 80)
+) AS t(sid, course, grade);</code></pre>
+    <p><a href="002_how_decorrelation_works/examples.sql" download>Download the queries</a> · <a href="002_how_decorrelation_works/runs.txt">Read the recorded results and selected plans</a></p>
+    <p>The controls on this page illustrate the rules locally. They don’t send a query to a server.</p>
+  </details>
+</section>
+
+<section class="chapter" id="one-flag">
+  <div class="counter">02 <span>/</span> Pairs or a yes/no answer?</div>
+  <h2>Four pairs, two students</h2>
+  <p>A <strong>join</strong> combines two inputs. Put students on the left and exams on the right. Compare their IDs and we get four matching pairs. Three involve Ada. One involves Ben.</p>
+  <p>For our first question we only need to know <em>whether</em> a student matched. DataFusion can use a <strong>left semi join</strong>, which keeps a left row once if it has any match. Change what the question asks for and we may need a different join.</p>
+  <div class="experiment choice" data-label="Choose an output">
+    <h3>The same four matches, different questions</h3>
+    <div data-option="One row per student with a match">
+      <h4>Who took an exam?</h4>
+      <div class="chips"><span>Ada</span><span>Ben</span></div>
+      <p>The semi join can use <code>e.sid = s.id</code> directly. Ada appears once because there’s one Ada row in <code>students</code>. If that input had two identical Ada rows, both would survive.</p>
+      <pre class="sql" data-sql="semi"><code>SELECT s.name FROM students s
+LEFT SEMI JOIN exams e ON e.sid = s.id
+ORDER BY s.name;</code></pre>
+    </div>
+    <div data-option="All matching pairs">
+      <h4>Which courses did each student take?</h4>
+      <div class="chips"><span>Ada · Art</span><span>Ada · Bio</span><span>Ada · CS</span><span>Ben · Art</span></div>
+      <p>An <strong>inner join</strong> returns every matching pair. If we used this for the first query and showed only names, we’d see Ada three times. The courses make those three rows useful here.</p>
+      <pre class="sql" data-sql="flat"><code>SELECT s.name, e.course
+FROM students s
+JOIN exams e ON e.sid = s.id
+ORDER BY s.name, e.course;</code></pre>
+    </div>
+    <div data-option="A flag for every student">
+      <h4>Did each student take an exam?</h4>
+      <div class="chips"><span>Ada · true</span><span>Ben · true</span><span class="none">Cy · false</span></div>
+      <p>A <strong>left mark join</strong> keeps every left row and adds a result column called a mark. For <code>EXISTS</code> that mark tells us whether there was a match. The query needs Cy’s row to display <code>false</code>.</p>
+      <pre class="sql" data-sql="flag"><code>SELECT s.name, EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id
+) AS sat
+FROM students s
+ORDER BY s.name;</code></pre>
+    </div>
+    <div data-option="Only students without a match">
+      <h4>Who has no recorded exam?</h4>
+      <div class="chips"><span>Cy</span></div>
+      <p>A <strong>left anti join</strong> keeps a left row if no right row matches. That’s exactly the question <code>NOT EXISTS</code> asks.</p>
+      <pre class="sql" data-sql="anti"><code>SELECT s.name
+FROM students s
+WHERE NOT EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id
+)
+ORDER BY s.name;</code></pre>
+    </div>
+  </div>
+  <p>Move <code>EXISTS</code> from <code>WHERE</code> into <code>SELECT</code> and Cy must appear with a <code>false</code> flag. That’s what a <strong>mark join</strong> can add. An ordinary <strong>inner join</strong> would instead return all four matching pairs.</p>
+  <p>Where did the parentheses go in the semi join? To see how the ID comparison becomes a join condition, follow the four pairs before we discard any of them.</p>
+</section>
+
+<section class="chapter" id="filter">
+  <div class="counter">03 <span>/</span> Move a filter</div>
+  <h2>Which way does the filter move?</h2>
+  <p>Start with a student and list that student’s courses. In SQL, <code>LATERAL</code> lets a query on the right of a join read values from the left. Here <code>CROSS JOIN LATERAL</code> makes a pair for every course that the inner query returns.</p>
+  <pre class="sql" data-sql="pairs"><code>SELECT s.name, x.course
+FROM students s
+CROSS JOIN LATERAL (
+  SELECT e.course FROM exams e
+  WHERE e.sid = s.id
+) x
+ORDER BY s.name, x.course;</code></pre>
+  <p>A <strong>query plan</strong> breaks SQL into operations. A <strong>scan</strong> reads a table. A <strong>filter</strong> keeps rows for which a condition is true. The drawings put the scans at the bottom. Follow the solid lines <strong>up</strong> to see where their rows go.</p>
+  <p>The right side needs a student ID from the left. The operation that supplies it for each left row is a <strong>dependent join</strong>. Only the exam filter uses that outside ID.</p>
+  <p>Watch the green ID test. Move it <strong>up</strong> above the join, and it can read both IDs from the pair. That leaves the join <strong>below</strong> the filter. “Push the dependent join down” and “pull the filter up” describe the same swap.</p>
+  <div class="sequence" data-title="Move the ID test" id="move-filter">
+    <details class="plan-key">
+      <summary>How to read the course plan</summary>
+      <p>Find the four student–course pairs. Each student has an <code>id</code>. Each exam has a student ID called <code>sid</code>. The test compares the two.</p>
+      <p>Read solid links upward from the table scans. The green filter starts inside the right input. Watch it move above the join so both IDs are available in one row.</p>
+    </details>
+    <article class="frame" id="filter-1">
+      <div class="explanation">
+        <h3>The filter starts inside the right input</h3>
+        <p>Follow Ben’s row. The join supplies <code>2</code>. Of the four exam rows, the filter keeps only the one whose <code>sid</code> is 2.</p>
+        <p class="trace"><b>Ben’s comparison</b><code>e.sid = 2</code></p>
+        <p>Try to run the right side alone. It needs a student ID that the exam table can’t supply.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/filter-1.svg" width="352" height="195" alt="Dependent join over students and a filter on exams. The filter compares the exam’s sid with the outer student’s id.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/filter-1.svg" download>SVG</a> <a href="002_how_decorrelation_works/filter-1@8x.png" download>8× PNG</a>
+          <pre data-source="filter-1.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="195" viewBox="0 0 352 195" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;The exam filter inside the dependent join uses the current student’s ID.&lt;/title&gt;
+  &lt;rect width="352" height="195" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="pair" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#ffdfbd" stroke="#b85824" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#6e2c0b"&gt;Dependent join&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#7e3b18"&gt;supply one student ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Students" transform="translate(88 74)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Students&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;3 rows · s.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="test" transform="translate(264 74)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Filter exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;e.sid = outer s.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e.sid&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 1</summary>
+        <p>Inside the lateral query, the filter reads the current student ID. This is the only outside value it needs.</p>
+        <pre class="sql" data-sql="pairs"><code>SELECT s.name, x.course
+FROM students s
+CROSS JOIN LATERAL (
+  SELECT e.course FROM exams e
+  WHERE e.sid = s.id
+) x
+ORDER BY s.name, x.course;</code></pre>
+      </details>
+    </article>
+    <article class="frame" id="filter-2">
+      <div class="explanation">
+        <h3>Put the same test above the join</h3>
+        <p>Bring a student row and an exam row together first. The filter now reads two columns of that pair. It can still tell Ben’s Art exam from Ada’s.</p>
+        <p class="trace"><b>Ben paired with Ada’s Art exam</b><code>1 = 2</code> fails<br><b>Ben paired with his own Art exam</b><code>2 = 2</code> passes</p>
+        <p>The right side now contains just the exam scan. It can return exams without knowing who Ben is. There’s nothing left on that side for the join to supply.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/filter-2.svg" width="352" height="195" alt="The filter is now above a pairing of all three students and all four exams. Both columns reach the filter through the join.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/filter-2.svg" download>SVG</a> <a href="002_how_decorrelation_works/filter-2@8x.png" download>8× PNG</a>
+          <pre data-source="filter-2.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="195" viewBox="0 0 352 195" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;The filter sees both columns above the join. The exam scan is independent.&lt;/title&gt;
+  &lt;rect width="352" height="195" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="test" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Filter pairs&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;e.sid = s.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="pair" transform="translate(176 74)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#ffdfbd" stroke="#b85824" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#6e2c0b"&gt;Pair the rows&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#7e3b18"&gt;3 × 4 possible pairs&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Students" transform="translate(88 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Students&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;3 rows · s.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e.sid&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 2</summary>
+        <p>The test in <code>WHERE</code> now sees both inputs. The <code>CROSS JOIN</code> has no condition of its own.</p>
+        <pre class="sql" data-sql="cross"><code>SELECT s.name, e.course
+FROM students s CROSS JOIN exams e
+WHERE e.sid = s.id
+ORDER BY s.name, e.course;</code></pre>
+      </details>
+    </article>
+    <article class="frame" id="filter-3">
+      <div class="explanation">
+        <h3>Use the comparison as the join condition</h3>
+        <p>Pairing rows and keeping equal IDs is an ordinary inner join. Write the comparison in <code>ON</code>. The database could look up matching IDs directly.</p>
+        <p class="trace"><b>Same four pairs</b>Ada · Art, Bio, CS<br>Ben · Art<br>Cy · no pair</p>
+        <p>There are 12 <em>possible</em> pairs. The rewrite doesn’t require allocating a table with all 12.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/filter-3.svg" width="352" height="130" alt="An inner join on equal IDs consumes students and exams directly and returns four matches.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/filter-3.svg" download>SVG</a> <a href="002_how_decorrelation_works/filter-3@8x.png" download>8× PNG</a>
+          <pre data-source="filter-3.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="130" viewBox="0 0 352 130" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;An inner join keeps the four student and exam pairs with matching IDs.&lt;/title&gt;
+  &lt;rect width="352" height="130" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="pair" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#ffffff"&gt;Inner join&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#d6edfa"&gt;on e.sid = s.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Students" transform="translate(88 74)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Students&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;3 rows · s.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 74)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e.sid&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 3</summary>
+        <p>The comparison becomes the join condition. DataFusion can match rows by ID without first building all possible pairs.</p>
+        <pre class="sql" data-sql="flat"><code>SELECT s.name, e.course
+FROM students s
+JOIN exams e ON e.sid = s.id
+ORDER BY s.name, e.course;</code></pre>
+      </details>
+    </article>
+  </div>
+  <p>In all three plans, pairing Ben with Ada’s Art exam tests <code>1 = 2</code> and fails. Pairing him with his own Art exam tests <code>2 = 2</code> and succeeds. We changed how the IDs reach the comparison.</p>
+  <h3>Why the pairing can be an ordinary join</h3>
+  <p>In <a href="#filter-2">the middle drawing</a>, <code>CROSS JOIN</code> pairs each student with every exam. The <code>WHERE</code> test now belongs to the outer query. The exam scan has no outer reference, so we can drop <code>LATERAL</code>.</p>
+  <p>Put the same condition in <code>ON</code> to combine the pairing and the test in <a href="#filter-3">the last drawing</a>. We get Ada’s Art, Bio and CS rows and Ben’s Art row.</p>
+  <p>For the original <code>WHERE EXISTS</code>, we can use that same comparison in a semi join. There the first match is enough to keep Ben. The inner join here must return <em>every</em> matching course.</p>
+  <details class="aside">
+    <summary>What happened to the columns the SQL didn’t select?</summary>
+    <p>Choosing which columns to return is a <strong>projection</strong>. Inside the original query, <code>SELECT e.course</code> could drop <code>e.sid</code> after checking it. Move the test outside that projection and the join needs <code>sid</code> too.</p>
+    <p>The rewrite carries both <code>course</code> and <code>sid</code> up to the comparison. Only then can it discard <code>sid</code>. The simplified drawings omit these projections and the final sort. The <a href="002_how_decorrelation_works/runs.txt">recorded plan for the course pairs</a> includes them.</p>
+  </details>
+  <h3 id="two-tests">Which part of a filter can stay by the scan?</h3>
+  <p>There’s another optimization called <strong>filter pushdown</strong>. It moves a test toward the table read so the engine can discard rows early. In the drawings above, the <em>join</em> moved down and the ID test moved up. Both optimizations can happen in one query.</p>
+  <p>Give each student a list of exam results. Change one word in the rule for including a result. Can we still discard a 70 before we know whose list we’re making?</p>
+  <div class="experiment choice" data-label="Compare two conditions and an early filter">
+    <h3>Would Ada see her Art grade?</h3>
+    <div data-option="AND">
+      <p><strong>Only my own exams above 70.</strong> A grade of 70 fails for every student. We can discard it while reading exams, then match the remaining two rows by ID.</p>
+      <pre class="sql"><code>WHERE e.sid = s.id AND e.grade &gt; 70</code></pre>
+      <p class="trace"><b>2 pairs</b>Ada sees CS 90. Ben sees Art 80. Cy sees nothing.</p>
+      <details class="aside">
+        <summary>Compare the two queries and the recorded plan</summary>
+        <p>The original test is inside the lateral query. The name identifies the student reading the list. <code>sid</code> identifies who took the exam.</p>
+        <pre class="sql" data-sql="andIn"><code>SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+CROSS JOIN LATERAL (
+  SELECT e.sid, e.course, e.grade
+  FROM exams e
+  WHERE e.sid = s.id AND e.grade &gt; 70
+) x
+ORDER BY s.name, x.sid, x.course;</code></pre>
+        <p>Test the grade first. The remaining query on exams needs no outside value. Match the IDs in <code>ON</code>.</p>
+        <pre class="sql" data-sql="andOut"><code>SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+JOIN (
+  SELECT sid, course, grade FROM exams
+  WHERE grade &gt; 70
+) x ON x.sid = s.id
+ORDER BY s.name, x.sid, x.course;</code></pre>
+        <p>Read upward from <code>TableScan: exams</code>. DataFusion kept the grade filter here and moved the ID test into the inner join. <code>Int64(70)</code> is the number 70 stored as an integer.</p>
+        <pre class="plan" tabindex="0"><code>Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Inner Join:  Filter: x.sid = s.id
+      SubqueryAlias: s
+        TableScan: students
+      SubqueryAlias: x
+        Projection: e.sid, e.course, e.grade
+          Filter: e.grade &gt; Int64(70)
+            SubqueryAlias: e
+              TableScan: exams</code></pre>
+      </details>
+    </div>
+    <div data-option="OR">
+      <p><strong>All my exams, plus anyone’s exams above 70.</strong> Ada’s Art grade is 70. It fails the grade test but passes the ID test for Ada. We have to keep it until we know whose list this is.</p>
+      <pre class="sql"><code>WHERE e.sid = s.id OR e.grade &gt; 70</code></pre>
+      <p class="trace"><b>8 pairs</b>Everyone sees CS 90 and Art 80. Ada also sees her own Art 70 and Bio 70. A pair that passes both tests still appears just once.</p>
+      <details class="aside">
+        <summary>Compare the two queries and the recorded plan</summary>
+        <p>One word changes. A match on either side of <code>OR</code> now lets the exam through.</p>
+        <pre class="sql" data-sql="orIn"><code>SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+CROSS JOIN LATERAL (
+  SELECT e.sid, e.course, e.grade
+  FROM exams e
+  WHERE e.sid = s.id OR e.grade &gt; 70
+) x
+ORDER BY s.name, x.sid, x.course;</code></pre>
+        <p>Move the complete condition to the join. An exam below the cutoff can still qualify by ID.</p>
+        <pre class="sql" data-sql="orOut"><code>SELECT s.name, e.sid, e.course, e.grade
+FROM students s
+JOIN exams e
+  ON e.sid = s.id OR e.grade &gt; 70
+ORDER BY s.name, e.sid, e.course;</code></pre>
+        <p>In the recorded plan, <code>OR</code> stays together at the join. There’s no grade filter between the exam scan and that join.</p>
+        <pre class="plan" tabindex="0"><code>Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Inner Join:  Filter: x.sid = s.id OR x.grade &gt; Int64(70)
+      SubqueryAlias: s
+        TableScan: students
+      SubqueryAlias: x
+        Projection: e.sid, e.course, e.grade
+          SubqueryAlias: e
+            TableScan: exams</code></pre>
+      </details>
+    </div>
+    <div data-option="Filter too early">
+      <p><strong>Try to answer the same <code>OR</code> question after dropping grades of 70 or less.</strong> Both of Ada’s 70s have already gone. Even if the join checks the entire original condition, it never gets a chance to compare their IDs.</p>
+      <p class="trace"><b>6 pairs instead of 8</b>Each student sees the two high grades. Ada is missing Art 70 and Bio 70.</p>
+      <details class="aside">
+        <summary>Run the incorrect rewrite</summary>
+        <p>The extra <code>WHERE</code> is the mistake. Remove that line to get all eight pairs.</p>
+        <pre class="sql" data-sql="badOr"><code>SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+JOIN (
+  SELECT sid, course, grade FROM exams
+  WHERE grade &gt; 70
+) x ON x.sid = s.id OR x.grade &gt; 70
+ORDER BY s.name, x.sid, x.course;</code></pre>
+      </details>
+    </div>
+  </div>
+  <p>With <code>AND</code>, both tests have to pass. With <code>OR</code>, either test can save the row. Checking which columns a test reads is only half the decision. We also need to know what the other test could still change.</p>
+  <details class="aside">
+    <summary>How did DataFusion decide?</summary>
+    <p>In <a href="002_how_decorrelation_works/runs.txt">the recordings for queries 9 and 11</a>, the top-down pass leaves both queries alone. DataFusion’s existing <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/decorrelate_lateral_join.rs#L68-L100">lateral join rule</a> handles them.</p>
+    <p>That rule <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/decorrelate.rs#L463-L477">splits the filter at <code>AND</code></a> and looks for outer references in each part. Here the ID test reads <code>s.id</code>. The grade test reads only <code>e.grade</code>. With <code>OR</code>, the whole expression stays one part, and that part needs the student ID.</p>
+    <p>These are simple comparisons in an inner join. A <a href="#left-filter">left join</a> can create a row when there’s no match. Moving its test to the wrong place can lose that row.</p>
+    <p><a href="https://arxiv.org/pdf/2412.04294#page=8">Neumann’s selection rule, Lemma 4.8</a> · <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=9">Simple unnesting in the 2025 paper</a></p>
+  </details>
+</section>
+
+<section class="chapter" id="lowest">
+  <div class="counter">04 <span>/</span> Tied grades</div>
+  <h2>Whose minimum is it?</h2>
+  <p>Return to Ada’s two 70s. We want the exams tied for <strong>each student’s own</strong> lowest grade. The result should include Ben’s 80 even though Ada scored lower.</p>
+  <p>We use <code>exams</code> twice. <code>e</code> is the exam we might show. <code>e2</code> supplies the grades we’re searching for that student. <code>MIN</code> takes the smallest of those grades.</p>
+  <pre class="sql" data-sql="min"><code>SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+WHERE e.grade = (
+  SELECT MIN(e2.grade)
+  FROM exams e2
+  WHERE e2.sid = s.id
+)
+ORDER BY s.name, e.course;</code></pre>
+  <p>The join in the outer query supplies four candidate exams. The comparison needs one value for each candidate. A subquery used as a single value is a <strong>scalar subquery</strong>.</p>
+  <div class="experiment choice" data-label="Choose the grades to compare">
+    <h3>Does Ben keep his Art exam?</h3>
+    <div data-option="Minimum per student">
+      <p>Filter by student first. Ada’s grades give 70. Ben’s only grade gives 80.</p>
+      <table class="compact">
+        <thead><tr><th>Exam</th><th>Grade</th><th>Minimum</th><th>Keep?</th></tr></thead>
+        <tbody><tr><td>Ada · Art</td><td>70</td><td>70</td><td>Yes</td></tr><tr><td>Ada · Bio</td><td>70</td><td>70</td><td>Yes</td></tr><tr><td>Ada · CS</td><td>90</td><td>70</td><td>No</td></tr><tr class="good"><td>Ben · Art</td><td>80</td><td>80</td><td>Yes</td></tr></tbody>
+      </table>
+      <p><strong>Three rows.</strong> Ada’s Art and Bio exams tie. Ben’s Art exam qualifies too.</p>
+    </div>
+    <div data-option="One minimum for everyone">
+      <p>Take the minimum first. All four grades compete, and only 70 comes out.</p>
+      <table class="compact">
+        <thead><tr><th>Exam</th><th>Grade</th><th>Minimum</th><th>Keep?</th></tr></thead>
+        <tbody><tr><td>Ada · Art</td><td>70</td><td>70</td><td>Yes</td></tr><tr><td>Ada · Bio</td><td>70</td><td>70</td><td>Yes</td></tr><tr><td>Ada · CS</td><td>90</td><td>70</td><td>No</td></tr><tr class="bad"><td>Ben · Art</td><td>80</td><td>70</td><td>No</td></tr></tbody>
+      </table>
+      <p><strong>Two rows. Ben disappears.</strong> Once <code>MIN</code> has reduced all grades to 70, no later ID comparison can recover 80.</p>
+    </div>
+  </div>
+  <p>The course query kept every matching exam available. Here <code>MIN</code> is an <strong>aggregate</strong>. It reduces many rows to one result. If we move the student test past <code>MIN</code> without preserving the separate sets of grades, Ben loses his 80.</p>
+  <details class="aside">
+    <summary>Read the two filters separately</summary>
+    <p>The inner <code>WHERE e2.sid = s.id</code> chooses the grades that enter the minimum. The outer <code>WHERE e.grade = (…)</code> decides which exams to show <em>after</em> we know that minimum.</p>
+    <p>One more restriction changes the answer. Require the grades entering <code>MIN</code> to exceed 70. Now Ada’s minimum is 90 and her CS exam survives. If we checked <code>&gt; 70</code> only after finding her original minimum, we’d lose both 70s and return nothing for her.</p>
+    <pre class="sql" data-sql="cut"><code>SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+WHERE e.grade = (
+  SELECT MIN(e2.grade)
+  FROM exams e2
+  WHERE e2.sid = s.id AND e2.grade &gt; 70
+)
+ORDER BY s.name, e.course;</code></pre>
+    <p>Move the extra test to the outside and only Ben’s Art exam remains.</p>
+    <pre class="sql" data-sql="eligible"><code>SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+WHERE e.grade = (
+  SELECT MIN(e2.grade)
+  FROM exams e2
+  WHERE e2.sid = s.id
+) AND e.grade &gt; 70
+ORDER BY s.name, e.course;</code></pre>
+  </details>
+  <h3>Where does a dependent join enter this query?</h3>
+  <p>The SQL compares a grade with a value in parentheses. To draw the plan, first give that value a name, <code>low</code>. Attach it beside the candidate grade, then compare the two columns.</p>
+  <p>This works because a minimum over the filtered exams gives exactly one row here. A join with that one-row result adds a column to the candidate. It can neither drop the candidate nor make a second copy.</p>
+  <details class="aside">
+    <summary>See the same minimum written as a lateral input</summary>
+    <p>Read <code>m.low</code> as the value returned for the student on this candidate row. The right side still reads <code>s.id</code>, just as it did inside the original parentheses.</p>
+    <pre class="sql" data-sql="lateral"><code>SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+CROSS JOIN LATERAL (
+  SELECT MIN(e2.grade) AS low
+  FROM exams e2
+  WHERE e2.sid = s.id
+) m
+WHERE e.grade = m.low
+ORDER BY s.name, e.course;</code></pre>
+    <p>For a scalar that could return zero or several rows, an ordinary cross join would have different behavior. A scalar needs a null for no rows and an error for several. We’ll <a href="#demand">try those cases with courses</a>.</p>
+  </details>
+</section>
+
+<section class="chapter" id="domain">
+  <div class="counter">05 <span>/</span> Distinct inputs</div>
+  <h2>One minimum for Ada’s three exams</h2>
+  <p>Ada’s three exam rows ask for the same minimum. The inner query reads her ID. It doesn’t read the outer exam’s grade or course.</p>
+  <p>Call the four candidate exam rows <strong>L</strong>, for the left input. Call the minimum query <strong>R</strong>, for the right side. To run R, we need a value for <code>s.id</code>. The values that fill those outer references form a <strong>binding</strong>. Here one ID is the entire binding.</p>
+  <div class="tables binding">
+    <table>
+      <caption>L · Candidate rows</caption>
+      <thead><tr><th>ID</th><th>Name</th><th>Course</th><th>Grade</th></tr></thead>
+      <tbody><tr><td>1</td><td>Ada</td><td>Art</td><td>70</td></tr><tr><td>1</td><td>Ada</td><td>Bio</td><td>70</td></tr><tr><td>1</td><td>Ada</td><td>CS</td><td>90</td></tr><tr><td>2</td><td>Ben</td><td>Art</td><td>80</td></tr></tbody>
+    </table>
+    <table>
+      <caption>D · Inputs to R</caption>
+      <thead><tr><th>Student ID</th></tr></thead>
+      <tbody><tr><td>1</td></tr><tr><td>2</td></tr></tbody>
+    </table>
+  </div>
+  <p>Keep only the referenced columns of L, then remove repeated combinations. The resulting table is the <strong>domain</strong>, called <strong>D</strong> in the papers. Cy has no candidate exam, so ID 3 never enters this D.</p>
+  <p>D contains just <strong>1 and 2</strong>. R supplies the answers, <strong>70 and 80</strong>. Keep each ID next to its minimum so the join can return it to the right candidates.</p>
+  <div class="keyline">
+    <h3>What got smaller?</h3>
+    <p>Originally, the dependent join supplied four candidate rows to R. We can replace it with an ordinary join back to L and a smaller dependent join that supplies just the two IDs in D to R.</p>
+    <p>The first rewrite still contains a dependency. R still needs an ID. <strong>D is a table. The dependent join is the operation that supplies that table’s values to R.</strong></p>
+  </div>
+  <p>Why is it safe to share here? All three requests for ID 1 see the same exam data, compute the same minimum and have no other effect. We’ll change those assumptions <a href="#volatility">when we give each exam its own ticket</a>.</p>
+  <details class="aside">
+    <summary>Where do the papers get the columns of D?</summary>
+    <p>List the fields L produces. Then list the fields R needs from outside itself. Take the overlap. The papers write this as <code>A(L) ∩ F(R)</code>. An outside field is also called a <em>free</em> field until something supplies it.</p>
+    <p>In <code>e2.sid = s.id</code>, the scan of <code>exams e2</code> supplies <code>e2.sid</code>. L supplies <code>s.id</code>. Only the latter belongs to the overlap. If R also read <code>e.grade</code>, the distinct pairs would be (1, 70), (1, 90) and (2, 80).</p>
+    <p>The <a href="https://arxiv.org/pdf/2412.04294#page=5">formal statement in Theorem 4.1</a> allows a duplicate-free domain that includes extra keys in its pure relational model. The join back removes keys L never asked for. Computing extra keys can still cost work or expose an error in a SQL expression, so we use the requested keys here.</p>
+  </details>
+</section>
+
+<section class="chapter" id="rewrite">
+  <div class="counter">06 <span>/</span> Step through the plan</div>
+  <h2>How the dependency disappears</h2>
+  <p>The four rows in L are Ada’s Art, Bio and CS exams and Ben’s Art exam. The inner query needs just the two distinct student IDs in D. Read each drawing from the inputs upward. Watch the <strong class="orange">dependent join</strong> move down toward the scan. When its right side no longer needs an outside value, we can use an ordinary join.</p>
+  <p><strong>Exam rows · L</strong> abbreviates the join of students and exams. A dotted arrow means “derive the distinct IDs from this same L.” The drawings omit sorting and output columns.</p>
+  <p class="note">This is a derivation of an equivalent plan. The <a href="#evidence">two DataFusion runs</a> below show how the actual plans differ.</p>
+
+<div class="sequence big" data-title="Rewrite the minimum query" id="minimum">
+    <details class="plan-key">
+      <summary>What are L, D and the dotted arrow?</summary>
+      <p><strong>L</strong> contains the four candidates. Ada has Art 70, Bio 70 and CS 90. Ben has Art 80. Keep a candidate when its grade equals that student’s lowest grade.</p>
+      <p><strong>D</strong> contains the distinct student IDs from L. ID 1 belongs to Ada and ID 2 to Ben. The dotted arrow shows how D uses L. Solid lines carry rows upward.</p>
+      <p>In the SQL, <code>e</code> names the candidate exam. <code>e2</code> supplies grades for the minimum. The plan steps are equivalent ways to get the result. See the <a href="#evidence">recorded DataFusion plans</a> for the actual execution choices.</p>
+    </details>
+    <article class="frame" id="minimum-1">
+      <div class="explanation">
+        <h3>Start with one minimum per exam row</h3>
+        <p>The join supplies <code>s.id</code> to the filter on the right. For each candidate, that filter chooses one student’s exams. Then <code>MIN</code> finds the lowest grade.</p>
+        <p class="trace"><b>Four requests in L</b>Art, Bio and CS each ask for ID 1 and get 70. Ben’s Art asks for ID 2 and gets 80.</p>
+        <p>The top filter keeps a candidate only if its own grade equals that answer.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/minimum-1.svg" width="352" height="325" alt="The filter inside the minimum depends on the current exam row’s student ID. The upper filter compares this row’s grade to the result.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/minimum-1.svg" download>SVG</a> <a href="002_how_decorrelation_works/minimum-1@8x.png" download>8× PNG</a>
+          <pre data-source="minimum-1.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="325" viewBox="0 0 352 325" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;Every joined exam row supplies its ID to the minimum query.&lt;/title&gt;
+  &lt;rect width="352" height="325" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="Keep matching grades" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Keep matching grades&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;grade = minimum&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="pair" transform="translate(176 74)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#ffdfbd" stroke="#b85824" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#6e2c0b"&gt;Dependent join&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#7e3b18"&gt;supply each row’s ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exam rows · L" transform="translate(88 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exam rows · L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;IDs  1, 1, 1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="minimum" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Find minimum&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;one value&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 186 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="test" transform="translate(264 204)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Filter exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;e2.sid = s.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 251 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 269)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e2&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 1</summary>
+        <p>The lateral query returns the minimum as a column called <code>low</code>. The outer filter compares the grade to it.</p>
+        <pre class="sql" data-sql="lateral"><code>SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+CROSS JOIN LATERAL (
+  SELECT MIN(e2.grade) AS low
+  FROM exams e2
+  WHERE e2.sid = s.id
+) m
+WHERE e.grade = m.low
+ORDER BY s.name, e.course;</code></pre>
+      </details>
+    </article>
+    <article class="frame" id="minimum-2">
+      <div class="explanation">
+        <h3>Ask once per distinct ID</h3>
+        <p>Keep all four rows in L. Take its two distinct IDs for D. Now the smaller dependent join supplies <code>d.id</code> to the filter. An ordinary join attaches each result to its rows in L.</p>
+        <p class="trace"><b>Two requests in D</b>ID 1 gets 70. ID 2 gets 80.<br><b>Four rows after joining back</b>Three get 70, one gets 80.</p>
+        <p>The answer for ID 1 reaches CS too. The top filter will reject CS because 90 differs from 70.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/minimum-2.svg" width="352" height="390" alt="The ordinary join reconnects L to the smaller dependent join. D takes distinct IDs from L. Each ID feeds a filtered minimum.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/minimum-2.svg" download>SVG</a> <a href="002_how_decorrelation_works/minimum-2@8x.png" download>8× PNG</a>
+          <pre data-source="minimum-2.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="390" viewBox="0 0 352 390" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;Distinct IDs from L drive the smaller dependent join. Its answer joins back to L.&lt;/title&gt;
+  &lt;rect width="352" height="390" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="Keep matching grades" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Keep matching grades&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;grade = minimum&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Join back to L" transform="translate(176 74)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#ffffff"&gt;Join back to L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#d6edfa"&gt;on student ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exam rows · L" transform="translate(88 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exam rows · L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;IDs  1, 1, 1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="pair" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffdfbd" stroke="#b85824" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#6e2c0b"&gt;Dependent join&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#7e3b18"&gt;supply one ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 186 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;path d="M38 186 V200" fill="none" stroke="#4272af" stroke-dasharray="3 3" stroke-width="2"/&gt;
+  &lt;path d="M33 197 l5 7 5 -7" fill="#4272af"/&gt;
+  &lt;g data-op="IDs from L · D" transform="translate(88 204)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#dce7ff" stroke="#4272af" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#1e457c"&gt;IDs from L · D&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#315587"&gt;1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 186 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="minimum" transform="translate(264 204)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Find minimum&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;one value&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 251 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="test" transform="translate(264 269)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Filter exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;e2.sid = d.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 316 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 334)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e2&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 2</summary>
+        <p><code>WITH</code> gives names to intermediate tables. In <code>answers</code>, the lateral input now reads the distinct IDs in <code>d</code>. The last join reattaches the answers to <code>l</code>.</p>
+        <pre class="sql" data-sql="factor"><code>WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, m.low
+  FROM d
+  CROSS JOIN LATERAL (
+    SELECT MIN(e2.grade) AS low
+    FROM exams e2
+    WHERE e2.sid = d.id
+  ) m
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;</code></pre>
+      </details>
+    </article>
+    <article class="frame" id="minimum-3">
+      <div class="explanation">
+        <h3>Move the dependent join below MIN</h3>
+        <p>Bring the ID along with every qualifying exam. We can now find all minima together if we <strong>group by that ID</strong>. Each group gets exactly the grades the old inner query saw.</p>
+        <p class="trace"><b>Rows entering the groups</b>ID 1 · 70, 70, 90<br>ID 2 · 80</p>
+        <p>Every ID here came from a matching exam in L. We’ll need an extra step for a student <a href="#empty">with no exam</a>.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/minimum-3.svg" width="352" height="390" alt="Grouping by ID moves above the smaller dependent join. The join now returns qualifying exam rows with their IDs.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/minimum-3.svg" download>SVG</a> <a href="002_how_decorrelation_works/minimum-3@8x.png" download>8× PNG</a>
+          <pre data-source="minimum-3.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="390" viewBox="0 0 352 390" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;The dependent join moves below the minimum, which groups by ID.&lt;/title&gt;
+  &lt;rect width="352" height="390" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="Keep matching grades" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Keep matching grades&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;grade = minimum&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Join back to L" transform="translate(176 74)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#ffffff"&gt;Join back to L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#d6edfa"&gt;on student ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exam rows · L" transform="translate(88 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exam rows · L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;IDs  1, 1, 1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="minimum" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Group by ID&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;minimum per ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 186 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="pair" transform="translate(264 204)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffdfbd" stroke="#b85824" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#6e2c0b"&gt;Dependent join&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#7e3b18"&gt;supply one ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 251 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;path d="M38 186 V265" fill="none" stroke="#4272af" stroke-dasharray="3 3" stroke-width="2"/&gt;
+  &lt;path d="M33 262 l5 7 5 -7" fill="#4272af"/&gt;
+  &lt;g data-op="IDs from L · D" transform="translate(88 269)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#dce7ff" stroke="#4272af" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#1e457c"&gt;IDs from L · D&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#315587"&gt;1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 251 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="test" transform="translate(264 269)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Filter exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;e2.sid = d.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 316 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 334)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e2&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 3</summary>
+        <p>Look inside <code>answers</code>. The lateral query returns grades. The minimum now runs <em>outside</em> it, with a separate group for each <code>d.id</code>.</p>
+        <pre class="sql" data-sql="below"><code>WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, MIN(x.grade) AS low
+  FROM d
+  CROSS JOIN LATERAL (
+    SELECT e2.grade FROM exams e2
+    WHERE e2.sid = d.id
+  ) x
+  GROUP BY d.id
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;</code></pre>
+      </details>
+    </article>
+    <article class="frame" id="minimum-4">
+      <div class="explanation">
+        <h3>Move the ID filter up one place</h3>
+        <p>Move the filter above the join, just as in the <a href="#filter-2">course query</a>. Each pair contains both <code>d.id</code> and <code>e2.sid</code>. The exam scan can run independently.</p>
+        <p class="trace"><b>Two IDs × four exams</b>Of eight possible pairs, four match. Three belong to ID 1 and one to ID 2.</p>
+        <p>The filter remains <strong>below</strong> the grouping operation. We still remove the wrong student’s grades before finding each minimum.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/minimum-4.svg" width="352" height="390" alt="The ID test now sits above the pairing of D and exams, below grouping. The exam scan has no outside reference.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/minimum-4.svg" download>SVG</a> <a href="002_how_decorrelation_works/minimum-4@8x.png" download>8× PNG</a>
+          <pre data-source="minimum-4.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="390" viewBox="0 0 352 390" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;The ID filter moves above the pairing of the distinct IDs and exams.&lt;/title&gt;
+  &lt;rect width="352" height="390" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="Keep matching grades" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Keep matching grades&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;grade = minimum&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Join back to L" transform="translate(176 74)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#ffffff"&gt;Join back to L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#d6edfa"&gt;on student ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exam rows · L" transform="translate(88 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exam rows · L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;IDs  1, 1, 1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="minimum" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Group by ID&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;minimum per ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 186 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="test" transform="translate(264 204)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Filter pairs&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;e2.sid = d.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 251 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="pair" transform="translate(264 269)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffdfbd" stroke="#b85824" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#6e2c0b"&gt;Pair the rows&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#7e3b18"&gt;2 × 4 possible pairs&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 316 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;path d="M38 186 V330" fill="none" stroke="#4272af" stroke-dasharray="3 3" stroke-width="2"/&gt;
+  &lt;path d="M33 327 l5 7 5 -7" fill="#4272af"/&gt;
+  &lt;g data-op="IDs from L · D" transform="translate(88 334)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#dce7ff" stroke="#4272af" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#1e457c"&gt;IDs from L · D&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#315587"&gt;1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 316 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 334)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e2&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 4</summary>
+        <p>Within <code>answers</code>, <code>CROSS JOIN</code> supplies both fields to <code>WHERE</code>. The ID filter stays before <code>GROUP BY</code>.</p>
+        <pre class="sql" data-sql="middle"><code>WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, MIN(e2.grade) AS low
+  FROM d CROSS JOIN exams e2
+  WHERE e2.sid = d.id
+  GROUP BY d.id
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;</code></pre>
+      </details>
+    </article>
+    <article class="frame" id="minimum-5">
+      <div class="explanation">
+        <h3>Replace the pairing and test with a join</h3>
+        <p>Use <code>e2.sid = d.id</code> as the lower join’s condition. Each matching exam carries its ID into the group. No expression on the right needs an outside value anymore.</p>
+        <p class="trace"><b>Read the joins from the bottom</b>The lower join finds grades for the requested IDs. The upper join returns each minimum to its candidates.</p>
+        <p>The top filter keeps Ada’s Art and Bio exams and Ben’s Art exam. This completes the general rewrite for these inputs.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/minimum-5.svg" width="352" height="325" alt="An inner join matches D to exams. Grouping produces one minimum per ID. A second ordinary join returns each minimum to L, and the grade filter keeps three rows.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/minimum-5.svg" download>SVG</a> <a href="002_how_decorrelation_works/minimum-5@8x.png" download>8× PNG</a>
+          <pre data-source="minimum-5.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="325" viewBox="0 0 352 325" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;An inner join matches IDs and exams. Grouping and the join back preserve ties.&lt;/title&gt;
+  &lt;rect width="352" height="325" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="Keep matching grades" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Keep matching grades&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;grade = minimum&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Join back to L" transform="translate(176 74)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#ffffff"&gt;Join back to L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#d6edfa"&gt;on student ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exam rows · L" transform="translate(88 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exam rows · L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;IDs  1, 1, 1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="minimum" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Group by ID&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;minimum per ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 186 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="pair" transform="translate(264 204)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#ffffff"&gt;Inner join&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#d6edfa"&gt;on e2.sid = d.id&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 251 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;path d="M38 186 V265" fill="none" stroke="#4272af" stroke-dasharray="3 3" stroke-width="2"/&gt;
+  &lt;path d="M33 262 l5 7 5 -7" fill="#4272af"/&gt;
+  &lt;g data-op="IDs from L · D" transform="translate(88 269)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#dce7ff" stroke="#4272af" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#1e457c"&gt;IDs from L · D&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#315587"&gt;1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 251 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 269)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e2&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 5</summary>
+        <p>The lower join condition finds grades for each requested ID. The final join condition gives each candidate its own student’s minimum.</p>
+        <pre class="sql" data-sql="domain"><code>WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, MIN(e2.grade) AS low
+  FROM d JOIN exams e2 ON e2.sid = d.id
+  GROUP BY d.id
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;</code></pre>
+      </details>
+    </article>
+    <article class="frame" id="minimum-6">
+      <div class="explanation">
+        <h3>Optional shortcut for this equality</h3>
+        <p>We can group <code>exams</code> directly by <code>sid</code>. Every row that passed the old equality had that same ID. An extra group with no candidate in L would find no match on the way back.</p>
+        <p class="trace"><b>Same three exams</b>Ada · Art 70 and Bio 70<br>Ben · Art 80</p>
+        <p>This removes D. It can also compute groups nobody asked for. For <a href="#cutoff">a different cutoff on each exam</a>, student ID alone wouldn’t suffice.</p>
+      </div>
+      <figure>
+        <img src="002_how_decorrelation_works/minimum-6.svg" width="352" height="260" alt="For this equality we can group the exams directly by sid. An ordinary join matches those minima to L, preserving all three qualifying exams.">
+        <details class="drawing"><summary>Diagram files &amp; SVG source</summary>
+          <a href="002_how_decorrelation_works/minimum-6.svg" download>SVG</a> <a href="002_how_decorrelation_works/minimum-6@8x.png" download>8× PNG</a>
+          <pre data-source="minimum-6.svg" tabindex="0"><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="352" height="260" viewBox="0 0 352 260" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle"&gt;
+  &lt;title id="title"&gt;Here, grouping exams by student ID suffices. The separate ID list disappears.&lt;/title&gt;
+  &lt;rect width="352" height="260" fill="#f0f5f4" rx="8"/&gt;
+  &lt;g data-op="Keep matching grades" transform="translate(176 9)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Keep matching grades&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;grade = minimum&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 56 v9 H176 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Join back to L" transform="translate(176 74)"&gt;
+    &lt;rect x="-103" width="206" height="47" rx="7" fill="#18394b" stroke="#18394b" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#ffffff"&gt;Join back to L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#d6edfa"&gt;on student ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exam rows · L" transform="translate(88 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exam rows · L&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;IDs  1, 1, 1, 2&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M176 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="minimum" transform="translate(264 139)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#103f34"&gt;Group by sid&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#225844"&gt;minimum per ID&lt;/text&gt;
+  &lt;/g&gt;
+  &lt;path d="M264 186 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/&gt;
+  &lt;g data-op="Exams" transform="translate(264 204)"&gt;
+    &lt;rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/&gt;
+    &lt;text y="19" font-size="15" font-weight="bold" fill="#152f42"&gt;Exams&lt;/text&gt;
+    &lt;text y="37" font-size="14" fill="#3c5462"&gt;4 rows · e2&lt;/text&gt;
+  &lt;/g&gt;
+&lt;/svg&gt;
+</code></pre>
+        </details>
+      </figure>
+      <details class="step-code">
+        <summary>SQL for step 6</summary>
+        <p><code>lows</code> groups exams by the ID already present on each exam row. It can run without reading <code>students</code>.</p>
+        <pre class="sql" data-sql="grouped"><code>WITH lows AS (
+  SELECT sid, MIN(grade) AS low
+  FROM exams
+  GROUP BY sid
+)
+SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+JOIN lows m ON m.sid = s.id
+WHERE e.grade = m.low
+ORDER BY s.name, e.course;</code></pre>
+      </details>
+    </article>
+  </div>
+  <h3>Why there are two joins at step 5</h3>
+  <p>The <a href="#minimum-3">grouping change</a> keeps each student’s grades together as the dependent join moves below <code>MIN</code>. Then the <a href="#minimum-4">filter swap</a> puts both IDs in reach of one comparison.</p>
+  <p>That leaves two ordinary joins with different jobs. The lower join finds the exams that feed each minimum. The upper one attaches those minima to the original exam rows. For this equality the <a href="#minimum-6">grouping shortcut</a> can remove the lower join.</p>
+  <p>In the SQL for these steps, <code>WITH</code> gives a query result a name. It’s called a <strong>common table expression</strong> (CTE). Naming it alone doesn’t specify whether the engine stores it.</p>
+  <details class="aside" id="inside-filter">
+    <summary>How does the optimizer know where to put D?</summary>
+    <p>In <a href="#minimum-2">step 2</a>, start at the minimum on the right and walk down toward the exam scan. At each operation, ask “Does this operation or any of its inputs still read the outside ID?”</p>
+    <ol>
+      <li><strong>At the minimum, yes.</strong> The filter under it still reads that ID. Keep going.</li>
+      <li><strong>At the filter, yes.</strong> Here’s the comparison that needs it. Now look at just the input to the filter.</li>
+      <li><strong>At the exam scan, no.</strong> It can return every exam on its own. Bring the distinct IDs in here. A row arriving at the filter now has both the requested ID and the exam’s own ID.</li>
+    </ol>
+    <p>On the way back up, replace the outside ID in the filter with the new column. Carry that column into the grouping operation. You’ve reached <a href="#minimum-4">step 4</a>.</p>
+    <p>In <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=15">Neumann’s 2025 rule for a selection</a> (the paper’s word for a filter), the optimizer also records which columns the comparison proves equal. If existing columns can supply all the needed values safely, it can avoid adding D. That’s the idea behind <a href="#minimum-6">step 6</a>.</p>
+    <p>The draft’s <a href="#lateral-plan">recorded lateral plan</a> uses D. The code <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1564-L1600">checks which parts of the query still use the binding</a>. At the independent input it <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1392-L1401">pairs rows with D</a>. Then it <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1620-L1634">rebuilds the filter</a> using <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1871-L1902">the field that now supplies the ID</a>.</p>
+    <p>Here are the last few lines from that plan. Read them from the scans up. The saved table ending in <code>_3</code> is D. The column ending in <code>_2</code> is what we called <code>d.id</code>.</p>
+    <pre class="plan" tabindex="0"><code>Filter: e2.sid = __datafusion_binding_2
+  Cross Join:
+    SubqueryAlias: e2
+      TableScan: exams
+    MaterializedCteScan: name=__datafusion_binding_3</code></pre>
+    <p>DataFusion lists the exams first and D second. The drawing puts D on the left to keep the dotted line short. Both pair the same two inputs, then compare their IDs.</p>
+  </details>
+  <p>All six versions returned Ada’s Art and Bio and Ben’s Art. The <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2015.pdf#page=6">2015 paper by Neumann and Kemper</a> explains the general decomposition. The <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=10">2025 paper by Neumann</a> describes how to organize the rewrite when several dependencies overlap.</p>
+</section>
+
+<section class="chapter" id="duplicates">
+  <div class="counter">07 <span>/</span> Repeated rows</div>
+  <h2>How six pairs become eighteen</h2>
+  <p>The minimum query makes a poor test for one particular mistake. Feed Ada’s grades to <code>MIN</code> three times and the minimum is still 70. Let’s use a query that exposes every extra copy.</p>
+  <p>For each exam in L, list the courses where that student earned 70. Ada has three exams in L. Each asks for the same two courses, Art and Bio. Ben has no 70, so he contributes no pairs.</p>
+  <pre class="sql" data-sql="bag"><code>SELECT e.course, x.course AS tied_course
+FROM students s
+JOIN exams e ON e.sid = s.id
+CROSS JOIN LATERAL (
+  SELECT e2.course FROM exams e2
+  WHERE e2.sid = s.id AND e2.grade = 70
+) x
+ORDER BY e.course, x.course;</code></pre>
+  <div class="experiment choice" data-label="Which rows does the rewrite keep?">
+    <h3>Follow the copies of Ada’s ID</h3>
+    <div data-option="Distinct IDs">
+      <p>D supplies ID 1 once. The right side returns Art and Bio once each for that ID. Both answers join to every one of Ada’s three exams.</p>
+      <table>
+        <thead><tr><th>Exam in L</th><th>Courses returned</th><th>Pairs</th></tr></thead>
+        <tbody><tr><td>Art</td><td>Art, Bio</td><td>2</td></tr><tr><td>Bio</td><td>Art, Bio</td><td>2</td></tr><tr><td>CS</td><td>Art, Bio</td><td>2</td></tr></tbody>
+      </table>
+      <p><strong>3 × 2 = 6 rows.</strong> Keep all three requests in L. Only the list used to compute answers loses repeats.</p>
+    </div>
+    <div data-option="Repeat IDs">
+      <p>Leave all three copies of ID 1 in the input to the inner join. Each finds Art and Bio. Now the answer table contains six rows for ID 1.</p>
+      <table>
+        <thead><tr><th>Exam in L</th><th>Courses returned</th><th>Pairs</th></tr></thead>
+        <tbody><tr><td>Art</td><td>(Art, Bio) × 3</td><td>6</td></tr><tr><td>Bio</td><td>(Art, Bio) × 3</td><td>6</td></tr><tr><td>CS</td><td>(Art, Bio) × 3</td><td>6</td></tr></tbody>
+      </table>
+      <p><strong>3 × 6 = 18 rows.</strong> The join back multiplies by three again. It has no way to tell which copy of ID 1 originally came from CS.</p>
+    </div>
+    <div data-option="Skip the join back">
+      <p>Stop with the answer table. It knows which student earned 70. It has lost the identity of each exam that asked the question.</p>
+      <table>
+        <thead><tr><th>ID in D</th><th>Courses returned</th><th>Rows</th></tr></thead>
+        <tbody><tr><td>1</td><td>Art, Bio</td><td>2</td></tr><tr><td>2</td><td>None</td><td>0</td></tr></tbody>
+      </table>
+      <p><strong>Only two rows.</strong> There’s no original exam column anymore. We can’t even express the pair CS and Bio from this result alone.</p>
+    </div>
+  </div>
+  <p>Switch from distinct IDs to repeated IDs and the six pairs become eighteen. Remove the join back and only the two answers for ID 1 remain.</p>
+  <p>SQL normally keeps duplicates. A collection that preserves them is a <strong>bag</strong>. The number of copies of one row is its <strong>multiplicity</strong>. Even if we showed only the student name, those six pairs should produce six copies of Ada.</p>
+  <p>Putting <code>DISTINCT</code> on the final names would turn six into one. Put it on the inputs to the shared calculation, where the original L can still restore the right number of copies.</p>
+  <details class="aside">
+    <summary>Run the six-row and eighteen-row versions</summary>
+    <p>The query below returns six pairs. Remove only <code>DISTINCT</code> from <code>d</code> to get the eighteen. The second query is a deliberately incorrect rewrite.</p>
+    <pre class="sql" data-sql="bagD"><code>WITH l AS (
+  SELECT s.id, e.course
+  FROM students s JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, e2.course
+  FROM d JOIN exams e2 ON e2.sid = d.id
+  WHERE e2.grade = 70
+)
+SELECT l.course, a.course AS tied_course
+FROM l JOIN answers a ON l.id = a.id
+ORDER BY l.course, a.course;</code></pre>
+    <p>Why does uniqueness also matter <em>inside</em> the algorithm? If both children of a join need the same ID, each child can receive a copy of D. Join their outputs on ID as well as the original condition. One copy on each side gives one pairing. Three copies on each side give nine pairings even before going back to L.</p>
+    <p>This is the multiplication in <a href="https://arxiv.org/pdf/2412.04294#page=10">Lemmas 4.12 and 4.13</a>. The earlier single-filter swap didn’t need two copies of the input. That distinction explains why a direct join can often skip D.</p>
+  </details>
+</section>
+
+<section class="chapter" id="empty">
+  <div class="counter">08 <span>/</span> Missing rows and NULL</div>
+  <h2>What happens when nothing matches?</h2>
+  <p>So far every minimum had at least one exam to inspect. Now start with <strong>all three students</strong> and ask for each student’s exam count. Cy is back.</p>
+  <pre class="sql" data-sql="counts"><code>SELECT s.name,
+       (SELECT COUNT(*) FROM exams e
+        WHERE e.sid = s.id) AS n
+FROM students s
+ORDER BY s.name;</code></pre>
+  <p>For Cy, the inner filter finds no rows. An aggregate with no <code>GROUP BY</code> still has one result row over empty input. <code>COUNT(*)</code> gives 0. <code>MIN(grade)</code> would give <code>NULL</code>, SQL’s marker for a missing or unknown value.</p>
+  <p>Group the exams by <code>sid</code> and there’s no group for Cy at all. An inner join to those groups would drop Cy. A <strong>left join</strong> preserves each student without a match by filling the missing right-hand fields with <code>NULL</code>.</p>
+  <p>For this count, we can group first and use <code>COALESCE</code> to take the first non-null value. Ada gets 3, Ben 1 and Cy 0.</p>
+  <pre class="sql" data-sql="simpleCounts"><code>WITH counts AS (
+  SELECT sid, COUNT(*) AS n
+  FROM exams GROUP BY sid
+)
+SELECT s.name, COALESCE(c.n, 0) AS n
+FROM students s
+LEFT JOIN counts c ON c.sid = s.id
+ORDER BY s.name;</code></pre>
+  <h3>What if we join before counting?</h3>
+  <p>Give Ben a second exam that hasn’t been graded. It’s a real attempt even though its grade is <code>NULL</code>. After a left join, Cy also has a missing grade, but for a different reason. There’s no exam on that row at all.</p>
+  <div class="experiment choice" data-label="Choose what to count">
+    <h3>Count attempts, including ungraded ones</h3>
+    <div data-option="COUNT(*)">
+      <div class="chips"><span>Ada 3</span><span>Ben 2</span><span class="warn">Cy 1 · extra row</span></div>
+      <p>Every joined row counts. Cy’s row exists only because the left join preserved every student. Counting that row as an exam invents an attempt.</p>
+    </div>
+    <div data-option="COUNT(grade)">
+      <div class="chips"><span>Ada 3</span><span class="warn">Ben 1 · missed exam</span><span>Cy 0</span></div>
+      <p>Counting a column skips its nulls. That fixes Cy but drops Ben’s ungraded exam too.</p>
+    </div>
+    <div data-option="COUNT(present)">
+      <div class="chips"><span>Ada 3</span><span>Ben 2</span><span>Cy 0</span></div>
+      <p>Add a field equal to 1 on each actual exam <strong>before</strong> the join. The join gives Cy a null in that field. Only real exams contribute, regardless of grade.</p>
+    </div>
+  </div>
+  <details class="aside">
+    <summary>Run the three counts together</summary>
+    <p><code>UNION ALL</code> adds the ungraded row just within this query. <code>present</code> marks a real right row. It isn’t a mark join.</p>
+    <pre class="sql" data-sql="padded"><code>WITH marks AS (
+  SELECT sid, grade, 1 AS present FROM exams
+  UNION ALL SELECT 2, NULL, 1
+)
+SELECT s.name, COUNT(*) AS rows_after_join,
+       COUNT(m.grade) AS scored,
+       COUNT(m.present) AS attempts
+FROM students s
+LEFT JOIN marks m ON m.sid = s.id
+GROUP BY s.id, s.name
+ORDER BY s.name;</code></pre>
+  </details>
+  <p>A field set to 1 on each real exam counts Ben’s ungraded attempt and skips Cy’s empty side. In general the rewrite needs to preserve <em>whether an aggregate row exists</em> separately from its value. The draft can aggregate real rows, rejoin the requested IDs, and use an <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L534-L622">empty-input calculation</a> only for missing groups.</p>
+  <details class="aside">
+    <summary>When would giving Cy a zero be wrong?</summary>
+    <p><code>HAVING</code> filters a group after the aggregate runs. Add <code>HAVING COUNT(*) &gt; 0</code>. Cy’s aggregate first gives 0, then the condition removes its row. A scalar subquery with zero rows yields <code>NULL</code>. Forcing 0 into the final output would reverse that decision.</p>
+    <pre class="sql" data-sql="having"><code>SELECT s.name, (SELECT COUNT(*) FROM exams e
+                WHERE e.sid = s.id
+                HAVING COUNT(*) &gt; 0) AS n
+FROM students s
+ORDER BY s.name;</code></pre>
+    <p>A similar distinction appears with <code>GROUPING SETS</code>. A grand total can exist for empty input even when no per-course group exists. If we add an ID to the empty grouping set and expect the missing group to form on its own, that total vanishes. The rewrite must account for that branch separately.</p>
+  </details>
+  <details class="aside" id="left-filter">
+    <summary>Why can’t we move any filter out of a join?</summary>
+    <p>Return to the four original exams. Ask for all students with any grades above 70, keeping a row for students with no such grade. Put the grade test in the left join. Cy gets a row with no course because the join found nothing to attach.</p>
+    <pre class="sql" data-sql="prune"><code>SELECT s.name, e.course
+FROM students s
+LEFT JOIN exams e
+  ON e.sid = s.id AND e.grade &gt; 70
+ORDER BY s.name, e.course;</code></pre>
+    <p>Move the grade test to <code>WHERE</code>. The join still supplies a row for Cy, but now the filter checks the missing grade. The test doesn’t succeed and Cy disappears. Ada’s CS and Ben’s Art survive both versions.</p>
+    <pre class="sql" data-sql="reject"><code>SELECT s.name, e.course
+FROM students s
+LEFT JOIN exams e ON e.sid = s.id
+WHERE e.grade &gt; 70
+ORDER BY s.name, e.course;</code></pre>
+    <p>The earlier <a href="#filter-3">inner join rewrite</a> preserved only matches. Here the left join creates an observable row <em>because</em> there’s no match.</p>
+  </details>
+  <h3>Two ID comparisons with different jobs</h3>
+  <p>Now let a request have an unknown student ID. For this example add an exam with an unknown ID too. SQL’s ordinary <code>=</code> cannot establish that two unknown IDs identify the same student. A filter keeps only true comparisons.</p>
+  <p>The request therefore has a count of zero. But when we attach that zero to the original request, we need to recognize the very same input value we stored in D. Here <code>IS NOT DISTINCT FROM</code> treats two nulls as equal.</p>
+  <div class="experiment choice" data-label="Change the two comparisons">
+    <h3>Follow the request with a null ID</h3>
+    <div data-option="Different tests">
+      <p class="trace"><b>Find exams with =</b>No match · count 0<b>Attach with IS NOT DISTINCT FROM</b>One output row · (NULL, 0)</p>
+      <p>The exam test keeps its original meaning. The second test reconnects a saved input to its answer.</p>
+    </div>
+    <div data-option="Use = twice">
+      <p class="trace"><b>Find exams with =</b>No match · count 0<b>Attach with =</b>No output row for this request</p>
+      <p>We calculated the correct zero, then lost it. The inner join back couldn’t match the null ID to itself.</p>
+    </div>
+    <div data-option="Match nulls twice">
+      <p class="trace"><b>Find exams with IS NOT DISTINCT FROM</b>One match · count 1<b>Attach with IS NOT DISTINCT FROM</b>One output row · (NULL, 1)</p>
+      <p>Now we’ve assigned the anonymous exam to the anonymous request. The original SQL never said those unknowns belonged to the same student.</p>
+    </div>
+  </div>
+  <details class="aside">
+    <summary>Compare the original lookup with its rewrite</summary>
+    <pre class="sql" data-sql="nullp"><code>WITH d AS (
+  SELECT * FROM (VALUES (1), (NULL)) AS r(id)
+), more_exams AS (
+  SELECT sid FROM exams UNION ALL SELECT NULL
+)
+SELECT d.id, (SELECT COUNT(*) FROM more_exams m
+              WHERE m.sid = d.id) AS n
+FROM d ORDER BY d.id NULLS LAST;</code></pre>
+    <p>The rewritten query keeps a marker on the added exam, so we can count actual matches even when the ID is missing. The two comparisons are in the last two joins.</p>
+    <pre class="sql" data-sql="nulls"><code>WITH requests AS (
+  SELECT * FROM (VALUES (1), (NULL)) AS r(id)
+), more_exams AS (
+  SELECT sid, 1 AS present FROM exams
+  UNION ALL SELECT NULL, 1
+), d AS (
+  SELECT DISTINCT id FROM requests
+), answers AS (
+  SELECT d.id, COUNT(e.present) AS n
+  FROM d LEFT JOIN more_exams e ON e.sid = d.id
+  GROUP BY d.id
+)
+SELECT r.id, a.n
+FROM requests r JOIN answers a
+  ON r.id IS NOT DISTINCT FROM a.id
+ORDER BY r.id NULLS LAST;</code></pre>
+  </details>
+  <h3>Even a yes/no flag can need a third answer</h3>
+  <p>Ask whether 70 is absent from each student’s grades. With the original data, Ada has a 70, Ben has only 80, and Cy has no grades. <code>70 NOT IN (…)</code> gives false, true and true.</p>
+  <p>Restore Ben’s ungraded exam. The 80 differs from 70. The unknown grade <em>might</em> be 70. The result for Ben is now <strong>unknown</strong>, which SQL displays as <code>NULL</code>. Cy’s empty list still gives true.</p>
+  <details class="aside">
+    <summary>Why doesn’t a regular anti join handle this?</summary>
+    <pre class="sql" data-sql="extraC"><code>WITH scored AS (
+  SELECT sid, grade FROM exams
+  UNION ALL SELECT 2, NULL
+)
+SELECT s.name, 70 NOT IN (
+  SELECT e.grade FROM scored e
+  WHERE e.sid = s.id
+) AS no_70
+FROM students s
+ORDER BY s.name;</code></pre>
+    <p>An anti join that merely looks for an equal 70 finds none for Ben and keeps him. A <code>WHERE</code> clause would drop Ben because the result is unknown. A projected answer must preserve the unknown itself.</p>
+    <p>One way to compute membership is to record whether any comparison was true and whether any was unknown. A match settles <code>IN</code> as true. With no match, an unknown comparison gives unknown. With neither, it’s false. <code>NOT</code> flips true and false and leaves unknown alone. The draft uses <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L332-L449">two marks for this kind of decision</a> on one of its paths.</p>
+  </details>
+</section>
+
+<section class="chapter" id="partition">
+  <div class="counter">09 <span>/</span> First row per student</div>
+  <h2>Which exam comes first?</h2>
+  <p>Go back to the four graded exams. We want <strong>one course</strong> with the lowest grade for each student. Break ties by course name. Ada should get Art, Ben should get Art, and Cy should get a null.</p>
+  <pre class="sql" data-sql="top"><code>SELECT s.name,
+       (SELECT e.course FROM exams e
+        WHERE e.sid = s.id
+        ORDER BY e.grade, e.course
+        LIMIT 1) AS chosen
+FROM students s
+ORDER BY s.name;</code></pre>
+  <p>In this query, <code>LIMIT 1</code> starts over for each student. Sort all exams together and keep the first row just once, and Ada’s Art wins the only place. Ben loses his course.</p>
+  <p>We can write the restart explicitly. <code>ROW_NUMBER()</code> numbers rows in order. <code>PARTITION BY sid</code> tells it to begin at 1 again when numbering another student’s exams.</p>
+  <div class="experiment choice" data-label="Where should numbering restart?">
+    <h3>Keep the rows numbered 1</h3>
+    <div data-option="For each student">
+      <table>
+        <thead><tr><th>Student</th><th>Course</th><th>Grade</th><th>Number</th></tr></thead>
+        <tbody><tr class="good"><td>Ada</td><td>Art</td><td>70</td><td>1 · keep</td></tr><tr><td>Ada</td><td>Bio</td><td>70</td><td>2</td></tr><tr><td>Ada</td><td>CS</td><td>90</td><td>3</td></tr><tr class="good"><td>Ben</td><td>Art</td><td>80</td><td>1 · keep</td></tr></tbody>
+      </table>
+      <p>Two partitions have an exam. The left join will supply the missing course for Cy as <code>NULL</code>.</p>
+    </div>
+    <div data-option="Once for the whole table">
+      <table>
+        <thead><tr><th>Student</th><th>Course</th><th>Grade</th><th>Number</th></tr></thead>
+        <tbody><tr class="good"><td>Ada</td><td>Art</td><td>70</td><td>1 · keep</td></tr><tr><td>Ada</td><td>Bio</td><td>70</td><td>2</td></tr><tr class="bad"><td>Ben</td><td>Art</td><td>80</td><td>3 · lost</td></tr><tr><td>Ada</td><td>CS</td><td>90</td><td>4</td></tr></tbody>
+      </table>
+      <p>Ben’s first exam is the third overall. The left join will make Ben look just like Cy.</p>
+    </div>
+  </div>
+  <pre class="sql" data-sql="rank"><code>WITH ranked AS (
+  SELECT sid, course, ROW_NUMBER() OVER (
+    PARTITION BY sid ORDER BY grade, course
+  ) AS pos
+  FROM exams
+)
+SELECT s.name, r.course AS chosen
+FROM students s LEFT JOIN ranked r
+  ON r.sid = s.id AND r.pos = 1
+ORDER BY s.name;</code></pre>
+  <p>Inside <code>ON</code>, <code>r.pos = 1</code> limits which exam may match. A final <code>WHERE r.pos = 1</code> would remove Cy’s row because a missing position can’t equal 1.</p>
+  <details class="aside">
+    <summary>Why does numbering by student ID suffice here?</summary>
+    <p>The inner question depends only on the student’s ID. If each request also supplied an exam date and asked for the first result after that date, the eligible rows could differ across requests for the same student. We’d partition the eligible matches by the full binding, including the date.</p>
+    <p>A window already partitioned by course inside such a subquery needs to keep course too. The hidden binding fields separate different requests. The original partition columns separate groups within one request.</p>
+    <p>For <code>OFFSET 2 LIMIT 3</code>, keep positions 3 through 5 <em>within each binding</em>. A reproducible choice among tied rows requires enough ordering columns to settle which row comes first.</p>
+    <p><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=19">Neumann on ordering and limits, §4.4</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier/ordered.rs#L479-L527">DataFusion’s per-binding row numbers</a></p>
+  </details>
+</section>
+
+<section class="chapter" id="nested">
+  <div class="counter">10 <span>/</span> Nested queries</div>
+  <h2 id="cutoff">When does one ID stop being enough?</h2>
+  <p>The first-course lookup could group on a single ID. Change the question again. For each exam, count that student’s grades <em>below this exam’s grade</em>. Now the inner query reads two outer columns. The first says whose grades to inspect. The second gives the cutoff.</p>
+  <pre class="sql" data-sql="threshold"><code>SELECT s.name, e.course,
+       (SELECT COUNT(*) FROM exams e2
+        WHERE e2.sid = s.id
+          AND e2.grade &lt; e.grade) AS lower_count
+FROM students s JOIN exams e ON e.sid = s.id
+ORDER BY s.name, e.course;</code></pre>
+  <p>Art and Bio can share the input (1, 70). Both get zero. CS needs (1, 90) and gets two. A single answer for student 1 would have to be both zero and two.</p>
+  <details class="aside">
+    <summary>See how the two columns travel through the rewrite</summary>
+    <p>Build D from distinct <em>pairs</em>. Carry both fields through the grouping and rejoin on both. The first ID equality can use ordinary <code>=</code> because L comes from a successful inner ID match. A candidate grade could be missing, so the test that reconnects it must recognize two nulls.</p>
+    <pre class="sql" data-sql="thresholdD"><code>WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id, grade FROM l
+), answers AS (
+  SELECT d.id, d.grade, COUNT(x.sid) AS n
+  FROM d LEFT JOIN exams x
+    ON x.sid = d.id AND x.grade &lt; d.grade
+  GROUP BY d.id, d.grade
+)
+SELECT l.name, l.course, a.n AS lower_count
+FROM l JOIN answers a
+  ON a.id = l.id
+ AND a.grade IS NOT DISTINCT FROM l.grade
+ORDER BY l.name, l.course;</code></pre>
+    <p>In this join every actual match has a non-null <code>x.sid</code> because it passed <code>x.sid = d.id</code>. Counting that column skips the empty side of the left join.</p>
+  </details>
+  <h3>What if the two values come from different levels?</h3>
+  <p>Ada filed an appeal for Art. Ben filed one for Bio, a course missing from his exam record. Which students have an exam and an appeal for <strong>that same exam</strong>?</p>
+  <p>The outer query supplies the student. The middle query finds that student’s exams. The innermost query checks appeals using one field from each of the two surrounding queries.</p>
+  <pre class="sql" data-sql="nested"><code>WITH appeals AS (
+  SELECT * FROM (VALUES
+    (1, 'Art'), (2, 'Bio')
+  ) AS a(sid, course)
+)
+SELECT s.name FROM students s
+WHERE EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id AND EXISTS (
+    SELECT 1 FROM appeals a
+    WHERE a.sid = s.id
+      AND a.course = e.course
+  )
+)
+ORDER BY s.name;</code></pre>
+  <p>Inside the last <code>WHERE</code>, <code>s.id</code> reaches out two levels and <code>e.course</code> reaches out one. Neither column by itself identifies the question.</p>
+  <div class="experiment choice" data-label="Choose what to carry into the appeal check">
+    <h3>Does Ben’s Art exam have an appeal?</h3>
+    <div data-option="Student and course">
+      <p class="trace"><b>Look for (2, Art)</b>The appeals are (1, Art) and (2, Bio). Neither is a match.</p>
+      <p>Only Ada passes. The pair matters even though both the ID 2 and the course Art occur somewhere in the appeals table.</p>
+    </div>
+    <div data-option="Only student">
+      <p class="trace"><b>Look for ID 2</b>Ben’s appeal for Bio qualifies.</p>
+      <p>Ben passes for the wrong course. Two exams for one student would be indistinguishable to the appeal check.</p>
+    </div>
+    <div data-option="Only course">
+      <p class="trace"><b>Look for Art</b>Ada’s appeal for Art qualifies.</p>
+      <p>Ben passes using another student’s appeal. Both students took Art.</p>
+    </div>
+  </div>
+  <h3>What “top-down” changes</h3>
+  <p>In a plan drawing the final answer sits at the top. Rows flow up, but the optimizer can start at the top and walk <em>down</em> toward the inputs, carrying what the enclosing queries have already supplied.</p>
+  <p>The <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2015.pdf">2015 approach</a> explains how to eliminate one dependent join. Apply it from the deepest subquery outward and an inner rewrite can introduce more references to its enclosing inputs. A later rewrite may have to visit that new work again.</p>
+  <p>The <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=8">2025 approach</a> identifies dependencies across the plan before eliminating them. For each outside reference, it records where the value comes from and which operations use it. On the way down it tracks which inputs an enclosing query has made available. It can defer placing D until it reaches a part of the plan that can run independently.</p>
+  <ol class="walk">
+    <li><strong>Identify who supplied each field.</strong> The appeal check needs the original student ID and the particular exam’s course. A column named <code>id</code> in a nearer query wouldn’t make it the right ID.</li>
+    <li><strong>Carry the student ID into the exam check.</strong> The matching exams yield (1, Art), (1, Bio), (1, CS) and (2, Art). The parent ID is still available alongside each course.</li>
+    <li><strong>Use those pairs at the appeal check.</strong> The appeal table can be read without outside values. Match both fields there. The only surviving pair is (1, Art).</li>
+    <li><strong>Return one existence answer at each level.</strong> Keep the matching exam, then keep its student. A second appeal for the same exam wouldn’t add another Ada.</li>
+  </ol>
+  <details class="aside">
+    <summary>Could two semi joins solve this particular example?</summary>
+    <p>Yes. The middle query already requires <code>e.sid = s.id</code>. On an exam that passed, we can use <code>e.sid</code> in place of the farther-away <code>s.id</code>. First keep exams with matching appeals. Then keep students with surviving exams.</p>
+    <pre class="sql" data-sql="directNested"><code>WITH appeals AS (
+  SELECT * FROM (VALUES
+    (1, 'Art'), (2, 'Bio')
+  ) AS a(sid, course)
+)
+SELECT s.name FROM students s
+LEFT SEMI JOIN (
+  SELECT e.sid FROM exams e
+  LEFT SEMI JOIN appeals a
+    ON a.sid = e.sid AND a.course = e.course
+) eligible ON eligible.sid = s.id
+ORDER BY s.name;</code></pre>
+    <p>If the middle test allowed other students’ exams, that substitution could be false. The general algorithm keeps track of which fields can stand in for outside references. The draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation.rs#L130-L211">binding and output maps</a> distinguish fields by where they came from, even when their names or types match.</p>
+    <p>The recorded nested query carries the parent binding and the course into a second <code>Distinct</code>. The shorter SQL above is another way to express the answer. See the <a href="001_neumann_subquery_correlation.html#code-walkthrough">two semi joins in the refund example</a> for a separate code walkthrough.</p>
+  </details>
+</section>
+
+<section class="chapter" id="volatility">
+  <div class="counter">11 <span>/</span> Volatile calls</div>
+  <h2>A fresh ticket for each exam</h2>
+  <p>Ada’s three exams could share the same minimum, 70. Now ask for a fresh ticket for each exam. Art and Bio still have the same student ID. They need different tickets.</p>
+  <p>Suppose a test function <code>ticket()</code> increments a counter and returns the new value. Start the counter at 100. The example requires one call per exam that requests a ticket. The display uses course order to make the calls easy to follow.</p>
+  <p>A <strong>volatile</strong> function may give different answers on different evaluations with the same arguments. Even a function that returns a constant might have an observable side effect, such as recording a charge. Reusing a result can change what happened.</p>
+  <div class="experiment choice" data-label="Identify requests by">
+    <h3>Give Ada’s three exams their tickets</h3>
+    <div data-option="Student ID">
+      <table>
+        <thead><tr><th>Exam</th><th>Input to the lookup</th><th>Ticket</th></tr></thead>
+        <tbody><tr><td>Art</td><td>1</td><td>101</td></tr><tr class="bad"><td>Bio</td><td>1</td><td>101</td></tr><tr class="bad"><td>CS</td><td>1</td><td>101</td></tr></tbody>
+      </table>
+      <p><strong>One call.</strong> We computed a single ticket for ID 1. Joining the answer back restored three rows, but it couldn’t restore the two missing calls.</p>
+    </div>
+    <div data-option="Each occurrence">
+      <table>
+        <thead><tr><th>Exam</th><th>ID and row number</th><th>Ticket</th></tr></thead>
+        <tbody><tr><td>Art</td><td>1 · row 1</td><td>101</td></tr><tr><td>Bio</td><td>1 · row 2</td><td>102</td></tr><tr><td>CS</td><td>1 · row 3</td><td>103</td></tr></tbody>
+      </table>
+      <p><strong>Three calls.</strong> Assign each original row a number once, before splitting the work. Carry it through the inner calculation and use the same number to attach each answer.</p>
+    </div>
+  </div>
+  <p>An <strong>occurrence</strong> is one appearance of a row in the input. Give each one an ID <em>before</em> any work splits off. Even two identical copies can then request separate tickets. Number the rows again on another read and a change of order could send 101 to the wrong exam.</p>
+  <p>Earlier, row numbers recorded a position in a sorted group. Here their only job is to tell occurrences apart. Their order carries no promise about which exam runs first.</p>
+  <details class="aside">
+    <summary>Where do real functions and shared results fit?</summary>
+    <p>DataFusion calls <code>abs</code> immutable, <code>now()</code> stable within a query and <code>random()</code> volatile. Stability of a function says nothing about whether an input table can be read again. See <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/expr-common/src/signature.rs#L37-L74">the volatility definitions</a>.</p>
+    <p>Location matters. If a volatile expression already ran in L, the answer path can reuse the <em>value</em> captured for that row. Re-evaluating the expression while reconstructing L might change it.</p>
+    <p>There’s also deliberate sharing. An inner CTE could issue one ticket, save the result and let two readers see that same ticket. Two outer requests still need separate tickets. The draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/core/tests/top_down_decorrelation/sharing.rs#L614-L641">nested ticket test</a> checks four producer calls and equal values for the two readers of each result.</p>
+    <p>The ticket example assumes a specified call for each requested occurrence. SQL doesn’t in general promise an order of evaluation or that an unused expression will run. For example, an <code>EXISTS</code> test can discard the values in its select list.</p>
+  </details>
+</section>
+
+<section class="chapter" id="demand">
+  <div class="counter">12 <span>/</span> Skipped work and errors</div>
+  <h2>Who actually needs an answer?</h2>
+  <p>Even giving each exam its own number leaves a question open. <strong>Should this calculation run at all?</strong></p>
+  <p>Ask a scalar subquery for a single course on the original data. This time there’s no <code>MIN</code> or <code>LIMIT</code> to reduce the rows. The number of matches, called the <strong>cardinality</strong> of the result, is observable.</p>
+  <ul class="sources">
+    <li><strong>Cy has none.</strong> A scalar with no row gives <code>NULL</code>.</li>
+    <li><strong>Ben has one.</strong> The value is Art.</li>
+    <li><strong>Ada has three.</strong> As soon as a second row appears, the scalar must raise an error.</li>
+  </ul>
+  <p>Now use <code>CASE</code> to return the word <code>skip</code> for Ada. The remaining students need the lookup. This condition is a <strong>guard</strong>. The set of rows that reach the expression is its <strong>demand</strong>.</p>
+  <div class="experiment choice" data-label="Choose when the scalar runs">
+    <h3>Should Ada’s three courses raise an error?</h3>
+    <div data-option="Skip Ada">
+      <pre class="sql" data-sql="demand"><code>SELECT s.name,
+       CASE WHEN s.id = 1 THEN 'skip'
+            ELSE (SELECT e.course FROM exams e
+                  WHERE e.sid = s.id)
+       END AS course
+FROM students s
+ORDER BY s.name;</code></pre>
+      <div class="chips"><span>Ada · skip</span><span>Ben · Art</span><span>Cy · NULL</span></div>
+      <p>Only Ben and Cy request a course. Computing every ID’s scalar up front could reject a query whose selected arms are all valid.</p>
+    </div>
+    <div data-option="Ask for every student">
+      <pre class="sql" data-sql="error"><code>SELECT s.name,
+       (SELECT e.course FROM exams e
+        WHERE e.sid = s.id) AS course
+FROM students s
+ORDER BY s.name;</code></pre>
+      <p class="failure"><strong>Execution error</strong><br>Scalar subquery returned more than one row</p>
+      <p>Now the query needs Ada’s answer. Picking her first course, taking the minimum name or returning three joined rows would each hide a required error.</p>
+    </div>
+  </div>
+  <p>If the optimizer knows which rows reach the lookup and equal requests can share a result, it can collect just those distinct inputs. Another option is to leave a dependent expression in place and evaluate it <strong>on demand</strong> when the surrounding expression requests its value.</p>
+  <p>A uniqueness guarantee could rule out several matches. It wouldn’t rule out division by zero in an expression that should be skipped. A plan needs separate reasons to move work earlier and to share work between equal inputs.</p>
+  <details class="aside">
+    <summary>When does one row settle the answer?</summary>
+    <p>For <code>EXISTS</code>, a qualifying row settles true. For an unrestricted scalar, a second row would be an error, so one match alone doesn’t settle success. For <code>MIN</code>, a later row could be smaller. A particular ordering or a proven bound can change how much input is enough.</p>
+    <p>A plan that can decide <code>EXISTS</code> early might still read a whole batch or finish building a join input. The SQL result alone doesn’t guarantee that the source will stop after its first matching row.</p>
+    <p>In the draft, a <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/core/tests/top_down_decorrelation/live_inner.rs#L795-L846">supported live-input lookup</a> can finish while the source remains open. The <a href="001_neumann_subquery_correlation.html#comparison-demand">division example</a> shows why evaluating an argument before checking for a candidate can matter too.</p>
+  </details>
+</section>
+
+<section class="chapter" id="read">
+  <div class="counter">13 <span>/</span> Reading the input</div>
+  <h2>Do we have to read the input twice?</h2>
+  <p>In the <a href="#minimum-2">plan with D</a>, one part of the query needs the student IDs from L. Another part needs the original exams in L, including all three of Ada’s rows, to attach the answers.</p>
+  <p>That’s <strong>two uses of L</strong>. One read of the original source can serve both if the engine keeps enough of what it saw. Without saved rows, the engine needs another way to get the same candidates back.</p>
+  <div class="experiment choice" data-label="Choose what the input promises">
+    <h3>Where will the second reader get its rows?</h3>
+    <div data-option="Stable snapshot">
+      <h4>Read the same input again</h4>
+      <p>Suppose both reads see the same fixed rows. The first builds D from IDs 1, 1, 1, 2. The second produces those same four candidates for the join back.</p>
+      <p>This can avoid storing L, at the cost of doing its work twice. Repeating an expensive join may dominate the query. If reconstructing L repeats a volatile call, a stable file alone doesn’t make that safe.</p>
+    </div>
+    <div data-option="One read only">
+      <h4>Produce L once and save it</h4>
+      <p>A finite source might be a reader that closes at the end. The first scan consumes it. Asking it for the four candidates again may fail or return nothing.</p>
+      <p>Save the emitted rows. One reader can take the IDs and another can replay the candidates. This costs storage for the needed fields and occurrences, plus I/O if data spills to disk.</p>
+    </div>
+    <div data-option="Changing rows">
+      <h4>A second scan could ask a different question</h4>
+      <p>The first scan sees no exam for Cy. Its D is {1, 2}. Cy then takes an exam. A new scan produces a row for ID 3. No answer for ID 3 exists in the table built from the first scan.</p>
+      <p>Use one consistent view or retain the first L. If the inner exam lookup also needs that same snapshot, saving L by itself doesn’t freeze the inner table.</p>
+    </div>
+    <div data-option="No end of input">
+      <h4>A complete D may never be ready</h4>
+      <p>If new requests can arrive forever, a plan that waits for all requests before returning anything can wait forever. Moving rows to disk adds capacity. The input still has no end.</p>
+      <p>For a stream of students and a fixed table of exams, an equality semi join could build a set of exam IDs, then test each arriving student. If exams also keep arriving, a missing match today may turn up tomorrow.</p>
+    </div>
+  </div>
+  <p>An input is <strong>bounded</strong> if it has an end. It’s <strong>repeatable</strong> here if another evaluation can safely supply the same required rows and values. A finite, single-use reader is bounded. It may be impossible to reopen.</p>
+  <p>The draft accepts ordinary Parquet and Arrow IPC listings for collecting bindings. A streaming file format can still have a last batch. The relevant question is whether this part of the execution can finish. See the draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/core/tests/top_down_decorrelation/providers.rs#L853-L957">file tests</a> and <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/core/tests/top_down_decorrelation/providers.rs#L1639-L1698">finite and live inputs</a>.</p>
+  <h3>What exactly is shared?</h3>
+  <p>A <strong>materialized common table expression</strong> (CTE) saves the output of a named computation for its readers. In the draft’s general domain plan, one saved result can hold L. A second can hold D. They have different readers and different contents.</p>
+  <ol class="walk">
+    <li><strong>Make L available.</strong> Save the four exam candidates with the fields needed later. A reader can now get IDs without rerunning the students–exams join.</li>
+    <li><strong>Make D available.</strong> Read those IDs from L, keep 1 and 2 once each and give that result to the operations that need bindings. Several branches can read the same D.</li>
+    <li><strong>Attach the answers.</strong> A second reader of L still gets the original four candidates. Two of Ada’s three rows pass the final grade test.</li>
+  </ol>
+  <p>Trace the final answer back to its inputs. You reach L by two paths, one direct and one through D. The paths meet, and neither loops back on itself. The result is a <strong>directed acyclic graph</strong> (DAG). The dotted link records that reuse. The implementation still has to get the rows to both readers.</p>
+  <details class="aside">
+    <summary>Does “lazy” mean it can yield just the first batch?</summary>
+    <p>In DataFusion’s <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/physical-plan/src/materialized_cte.rs#L5-L31">materialized CTE executor</a>, the first reader starts the producer. Without a request it can stay idle. Once started, the body finishes before any reader gets its first row.</p>
+    <p>Waiting solves a scheduling problem. Suppose the join is busy building one input. A producer sending to two small queues fills the other queue, whose reader won’t run until the build finishes. The producer can’t finish the build because it’s blocked on that full queue.</p>
+    <p>Saving batches independently of the readers avoids that cycle. Under memory pressure the executor can move data to disk. It can still report a resource error. And if the final batch raises an error, materializing the whole input exposes it even when a prefix would have answered the question.</p>
+    <p>An incremental design could let a reader advance a shared producer just far enough. It would still need to track lagging readers, retain what they might ask for and decide how to handle cancellation and errors. That’s a separate execution design.</p>
+  </details>
+  <h3>What if we never build the full domain?</h3>
+  <p>The engine can pass values from each requested outer row to the inner query as parameters. If nobody requests the next answer, it needn’t start that lookup. This time it’s the <strong>inner input</strong> that may have to supply its rows repeatedly.</p>
+  <p>A lookup index can make each request cheap. Without one, a million requests could mean a million scans. Saving an independent inner input can avoid reopening its source while still leaving a lot of repeated work.</p>
+  <p>Another design groups requests in batches. A batch containing Ada’s Art and Bio rows can share an answer. If CS arrives in the next batch, that batch may have to ask again. Each batch needs a valid way to revisit the inner data. Batching here is a possible design. The recordings below show the choices this draft made.</p>
+  <details class="aside">
+    <summary>When is it worth collecting the IDs?</summary>
+    <p>Consider two workloads with 10,000 requests. In one, they all ask for the same student. In the other, all 10,000 IDs differ. A domain reduces the first to one distinct lookup input. It doesn’t reduce the second at all.</p>
+    <p>That still doesn’t tell us the faster plan. A direct grouping scan might handle the second case well. If only a handful of IDs are requested from a huge indexed table, individual lookups could be cheaper. Sorting, storing wide rows, spill I/O and time to the first answer all matter.</p>
+    <p>Row estimates can guide a choice between equivalent plans. An estimate of one matching row cannot establish scalar uniqueness. An estimate of a short stream cannot establish an end.</p>
+  </details>
+</section>
+
+<section class="chapter" id="evidence">
+  <div class="counter">14 <span>/</span> Two DataFusion plans</div>
+  <h2>What did DataFusion actually do?</h2>
+  <p>There’s a difference between showing that a rewrite <em>works</em> and showing that an optimizer <em>picked it</em>. We ran the minimum query two ways on <a href="https://github.com/apache/datafusion/pull/28313">DataFusion draft PR #28313</a> at <a href="https://github.com/corasaurus-hex/datafusion/tree/ae09b2e37b2f28d6530c88e3487b43143183e214">ae09b2e37</a>, with top-down decorrelation enabled.</p>
+  <p>Both runs gave <strong>Ada · Art 70, Ada · Bio 70 and Ben · Art 80</strong>. The recordings below come from <code>EXPLAIN VERBOSE</code> in that same session. The logical plan describes the operations. The physical plan names the executors that perform them.</p>
+  <div class="comparison">
+    <section>
+      <h3>Scalar in WHERE</h3>
+      <p>The grade comparison asks for a value. The draft keeps a dependent scalar at that comparison.</p>
+      <p class="trace"><b>What to look for</b><code>ScalarCapture: slot=0</code> carries the current ID into the inner query.</p>
+    </section>
+    <section>
+      <h3>Minimum in LATERAL</h3>
+      <p>The join supplies a one-row table with the minimum. The draft builds distinct IDs and joins the answers back.</p>
+      <p class="trace"><b>What to look for</b><code>MaterializedCte</code> saves L, then a second one saves D.</p>
+    </section>
+  </div>
+  <p>Why can we change the spelling? The inner <code>MIN</code> has no <code>GROUP BY</code> or <code>HAVING</code>. It produces exactly one row per request. A lateral join with that one-row result can supply the same value to the comparison. A scalar that can return two rows would make this substitution unsafe.</p>
+  <div class="experiment choice capture" data-label="Inspect a recorded run">
+    <div data-option="Scalar in WHERE">
+      <pre class="sql" data-sql="min"><code>SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+WHERE e.grade = (
+  SELECT MIN(e2.grade)
+  FROM exams e2
+  WHERE e2.sid = s.id
+)
+ORDER BY s.name, e.course;</code></pre>
+      <p>After the top-down pass, the filter calls <code>__datafusion_dependent_scalar</code> with <code>s.id</code>. The minimum reads that ID through slot 0. In the physical plan, <code>ScalarDemandExec</code> handles requested values.</p>
+      <p>This tells us where the lookup happens. Measuring how often the engine scanned exams or reused a result would take a separate execution trace.</p>
+      <details class="aside" id="scalar-plan"><summary>Logical plan after the top-down pass</summary>
+<pre class="plan" tabindex="0"><code>Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, e.grade
+    Filter: e.grade = __datafusion_dependent_scalar((&lt;subquery&gt;), s.id)
+      Subquery:
+        Projection: min(e2.grade)
+          Aggregate: groupBy=[[]], aggr=[[min(e2.grade)]]
+            Filter: e2.sid = (&lt;subquery&gt;)
+              Subquery:
+                ScalarCapture: slot=0
+              SubqueryAlias: e2
+                TableScan: exams
+      Inner Join:  Filter: e.sid = s.id
+        SubqueryAlias: s
+          TableScan: students
+        SubqueryAlias: e
+          TableScan: exams</code></pre>
+      </details>
+      <details class="aside"><summary>Final physical plan</summary>
+<pre class="plan" tabindex="0"><code>ScalarSubqueryExec: subqueries=1
+  SortExec: expr=[name@0 ASC NULLS LAST, course@1 ASC NULLS LAST], preserve_partitioning=[false]
+    FilterExec: __scalar_demand_0@4, projection=[name@1, course@2, grade@3]
+      ScalarDemandExec: exprs=1
+        HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, sid@0)], projection=[id@0, name@1, course@3, grade@4]
+          DataSourceExec: partitions=1, partition_sizes=[1]
+          FilterExec: __scalar_demand_0@3, projection=[sid@0, course@1, grade@2]
+            ScalarDemandExec: exprs=1
+              DataSourceExec: partitions=1, partition_sizes=[1]
+  ScalarSubqueryExec: subqueries=1
+    AggregateExec: mode=Single, gby=[], aggr=[min(e2.grade)]
+      FilterExec: __scalar_demand_0@2, projection=[grade@1]
+        ScalarDemandExec: exprs=1
+          DataSourceExec: partitions=1, partition_sizes=[1]
+    CooperativeExec
+      ScalarCaptureExec: slot=0
+</code></pre>
+      </details>
+    </div>
+    <div data-option="Minimum in LATERAL">
+      <pre class="sql" data-sql="lateral"><code>SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+CROSS JOIN LATERAL (
+  SELECT MIN(e2.grade) AS low
+  FROM exams e2
+  WHERE e2.sid = s.id
+) m
+WHERE e.grade = m.low
+ORDER BY s.name, e.course;</code></pre>
+      <p>In the logical plan, <code>__datafusion_binding_1</code> holds L. A scan reads its IDs. The second result, <code>__datafusion_binding_3</code>, keeps the distinct IDs for D.</p>
+      <p>Near the bottom, find <code>Cross Join</code> with a filter just above it. That’s <a href="#minimum-4">the filter move</a>.</p>
+      <p>In the physical plan a hash join matches IDs instead. A separate left join handles missing groups. The plan still has a <code>ScalarDemandExec</code> for that empty-input case. Follow the inputs to see what each operator is doing.</p>
+      <details class="aside" id="lateral-plan"><summary>Logical plan after the top-down pass</summary>
+<pre class="plan" tabindex="0"><code>Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, e.grade
+    Filter: e.grade = m.low
+      MaterializedCte: name=__datafusion_binding_1
+        Inner Join:  Filter: e.sid = s.id
+          SubqueryAlias: s
+            TableScan: students
+          SubqueryAlias: e
+            TableScan: exams
+        MaterializedCte: name=__datafusion_binding_3
+          Distinct:
+            Projection: s.id AS __datafusion_binding_2
+              MaterializedCteScan: name=__datafusion_binding_1
+          Projection: s.id, s.name, e.sid, e.course, e.grade, m.low
+            Inner Join: s.id = m.__datafusion_binding_5
+              MaterializedCteScan: name=__datafusion_binding_1
+              SubqueryAlias: m
+                Projection: min(e2.grade) AS low, __datafusion_binding_5
+                  Projection: __datafusion_binding_4 AS min(e2.grade), __datafusion_binding_5
+                    Projection: __datafusion_binding_2 AS __datafusion_binding_5, CASE WHEN __datafusion_binding_6 IS NOT NULL THEN __datafusion_binding_4 ELSE __datafusion_dependent_scalar((&lt;subquery&gt;)) END AS __datafusion_binding_4
+                      Subquery:
+                        Aggregate: groupBy=[[]], aggr=[[min(e2.grade) AS __datafusion_binding_4]]
+                          EmptyRelation: rows=0
+                      Left Join: __datafusion_binding_2 = __datafusion_binding_5
+                        MaterializedCteScan: name=__datafusion_binding_3
+                        Projection: __datafusion_binding_5, __datafusion_binding_4, Boolean(true) AS __datafusion_binding_6
+                          Aggregate: groupBy=[[__datafusion_binding_2 AS __datafusion_binding_5]], aggr=[[min(e2.grade) AS __datafusion_binding_4]]
+                            Filter: e2.sid = __datafusion_binding_2
+                              Cross Join:
+                                SubqueryAlias: e2
+                                  TableScan: exams
+                                MaterializedCteScan: name=__datafusion_binding_3</code></pre>
+      </details>
+      <details class="aside"><summary>Final physical plan</summary>
+<pre class="plan" tabindex="0"><code>ScalarSubqueryExec: subqueries=1
+  SortExec: expr=[name@0 ASC NULLS LAST, course@1 ASC NULLS LAST], preserve_partitioning=[false]
+    MaterializedCteExec: name=__datafusion_binding_1
+      HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, sid@0)], projection=[id@0, name@1, course@3, grade@4]
+        DataSourceExec: partitions=1, partition_sizes=[1]
+        DataSourceExec: partitions=1, partition_sizes=[1]
+      MaterializedCteExec: name=__datafusion_binding_3
+        AggregateExec: mode=Single, gby=[__datafusion_binding_2@0 as __datafusion_binding_2], aggr=[]
+          ProjectionExec: expr=[id@0 as __datafusion_binding_2]
+            MaterializedCteScanExec: name=__datafusion_binding_1, projection=[id]
+        HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, __datafusion_binding_5@1)], filter=low@1 = grade@0, projection=[name@1, course@2, grade@3], NullsEqual: true
+          MaterializedCteScanExec: name=__datafusion_binding_1
+          ProjectionExec: expr=[__scalar_demand_0@4 as low, __datafusion_binding_2@0 as __datafusion_binding_5]
+            ScalarDemandExec: exprs=1
+              HashJoinExec: mode=CollectLeft, join_type=Left, on=[(__datafusion_binding_2@0, __datafusion_binding_5@0)], NullsEqual: true
+                MaterializedCteScanExec: name=__datafusion_binding_3
+                ProjectionExec: expr=[__datafusion_binding_5@0 as __datafusion_binding_5, __datafusion_binding_4@1 as __datafusion_binding_4, true as __datafusion_binding_6]
+                  AggregateExec: mode=Single, gby=[__datafusion_binding_2@1 as __datafusion_binding_5], aggr=[min(e2.grade) as __datafusion_binding_4]
+                    HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(__datafusion_binding_2@0, sid@0)], projection=[grade@2, __datafusion_binding_2@0]
+                      MaterializedCteScanExec: name=__datafusion_binding_3
+                      DataSourceExec: partitions=1, partition_sizes=[1]
+  ProjectionExec: expr=[NULL as __datafusion_binding_4]
+    PlaceholderRowExec
+</code></pre>
+      </details>
+    </div>
+  </div>
+  <details class="aside">
+    <summary>Why can equivalent SQL take different paths?</summary>
+    <p>The analyzer, which checks the meaning of the query before ordinary optimization, sees a scalar expression inside a filter in one case and a table input in the other. The draft checks <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L150-L179">different conditions for each use</a>. Its <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L987-L1025">filter handling</a> doesn’t treat an arbitrary scalar comparison as a lateral input.</p>
+    <p>When the general rewrite doesn’t take a scalar, <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L214-L230">the expression rewrite</a> can still leave certain cases for existing join rules. It can also preserve the dependency for on-demand execution. The first recording shows this last outcome for these tables.</p>
+    <p>Different inputs, a different revision or a different expression around the lookup can lead to another plan. These runs establish neither a universal rule about <code>WHERE</code> nor a performance recommendation to rewrite queries by hand.</p>
+  </details>
+  <p><a href="#setup">Set up the tables</a> · <a href="002_how_decorrelation_works/examples.sql">Read the SQL file</a> · <a href="002_how_decorrelation_works/runs.txt">Check the results and plans</a></p>
+<h3 id="nullable-id">What if an exam has no student ID?</h3>
+  <p>The four original exams all have student IDs. A smaller test exposes a failure in the draft at <code>ae09b2e37</code>. Give the roster one student, Ada, with ID 1. Give the only exam a <code>NULL</code> student ID.</p>
+  <p>The join can’t match that exam to Ada. The answer should be empty. The lateral query returns no rows. The scalar query does too with the option off. <strong>With the option on, the scalar query raises a nullability error.</strong></p>
+  <details class="aside" id="filter-copy">
+    <summary>How a later filter move exposes the null</summary>
+    <p>In the <a href="#filter-2">earlier swap</a>, we moved the ID comparison up to a place where both columns were available. In this plan a later rule does something different. It copies the grade comparison <em>down</em> to the exams input, before the join decides which rows match.</p>
+    <p>For a pair that has already passed <code>e.sid = s.id</code>, either ID has the same value. On the exams input alone, that equality hasn’t been checked. An exam can still have a null ID.</p>
+    <p>The copy passes that nullable exam ID into a scalar that captured the non-null field from the roster. The recorded error is <code>Column 'id' is declared as non-nullable but contains null values</code>. In a separate test, leaving out only the <code>push_down_filter</code> rule restored the expected empty result.</p>
+    <p><a href="002_how_decorrelation_works/nullable-id.sql">Separate SQL reproducer</a> · <a href="002_how_decorrelation_works/nullable-id.txt">Plan before and after the copy</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/push_down_filter.rs#L772-L804">Join predicate inference</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L603-L625">Original captured field</a></p>
+  </details>
+</section>
+
+<section class="chapter" id="engines">
+  <div class="counter">15 <span>/</span> DataFusion and DuckDB</div>
+  <h2>Which parts need engine support?</h2>
+  <p>In the version that reports <code>EXISTS</code> for every student, a mark join gave Cy a <code>false</code> flag. In the minimum example, the engine had to compute a grade for a particular student, keep both ties and attach the answer to the right exam rows. A flag alone can’t do those jobs.</p>
+  <h3>What DataFusion already has</h3>
+  <p>The <a href="https://github.com/apache/datafusion/blob/e411d5dd32d5f158b0cd492b576a303ba54c73bf/datafusion/common/src/join_type.rs#L43-L62">Apache main snapshot</a> already has <code>LeftMark</code> and <code>RightMark</code>. Its <a href="https://github.com/apache/datafusion/blob/e411d5dd32d5f158b0cd492b576a303ba54c73bf/datafusion/optimizer/src/decorrelate_predicate_subquery.rs#L494-L535">predicate rewrite</a> can use a mark when a surrounding expression needs an answer instead of discarding rows.</p>
+  <p>It also has a <a href="https://github.com/apache/datafusion/blob/e411d5dd32d5f158b0cd492b576a303ba54c73bf/datafusion/physical-plan/src/materialized_cte.rs#L5-L28">materialized CTE executor</a>. That gives the draft a way to deliver a saved table to readers elsewhere in the plan.</p>
+  <h3>How the DataFusion draft uses those pieces</h3>
+  <p>The orange dependent join in the drawing describes who supplies a value to whom. The draft records that information in an index alongside the plan. It doesn’t add a public <code>LogicalPlan::DependentJoin</code> variant.</p>
+  <ul class="sources">
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation.rs#L87-L123"><code>TopDownDecorrelation</code></a> builds a binding index, rewrites the plan and checks which output fields survived. The <a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation.rs#L292-L332">index</a> links where a value is used to the dependency that supplies it.</li>
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L72-L172"><code>dependent_inputs</code></a> can build the two saved tables. For supported cases that need separate occurrences it numbers the left rows before saving them. Otherwise it can take distinct bindings.</li>
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1538-L1601">The top-down traversal</a> checks which references still occur below an operation. Where the subtree is independent, it can attach the needed binding columns. The rewritten filter can then compare ordinary fields.</li>
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/ae09b2e37b2f28d6530c88e3487b43143183e214/datafusion/physical-plan/src/scalar_subquery/demand.rs#L465-L527"><code>ScalarDemandExec</code></a> supports expressions that still need a result for selected rows. Some placements remain unsupported. For example, materializing all bindings from a declared unbounded input would wait for an end that never comes.</li>
+  </ul>
+  <h3>How DuckDB represents the same decisions</h3>
+  <p>DuckDB’s <a href="https://github.com/duckdb/duckdb/pull/17294">2025 reorganization</a> separates translating nested subqueries into plan operations from eliminating dependencies across the plan. The links below use one later <a href="https://github.com/duckdb/duckdb/tree/46adb83bcac200f2d102308d008a9d89a049ea9e">DuckDB snapshot</a>.</p>
+  <p>DuckDB makes a <a href="https://github.com/duckdb/duckdb/blob/46adb83bcac200f2d102308d008a9d89a049ea9e/src/planner/binder/query_node/plan_subquery.cpp#L464-L566"><code>LogicalDependentJoin</code></a> explicit. Its planning code can use a single-result join for a scalar and a mark join for an existence test. These choices describe the result each use needs.</p>
+  <p>When sharing by value would change an observable evaluation, DuckDB has a path that adds a <a href="https://github.com/duckdb/duckdb/blob/46adb83bcac200f2d102308d008a9d89a049ea9e/src/planner/subquery/flatten_dependent_join.cpp#L465-L472">row number on the left</a>. The generated <code>delim_index</code> column distinguishes occurrences, much like the numbers in the ticket example.</p>
+  <p>DuckDB calls a reader of the distinct bindings a <code>DELIM_SCAN</code>. Its <a href="https://github.com/duckdb/duckdb/blob/46adb83bcac200f2d102308d008a9d89a049ea9e/src/execution/physical_plan/plan_delim_join.cpp#L26-L64">physical delimiter join planner</a> finds those scans and builds a distinct grouping for them. If none survives, it can return the ordinary comparison join. After the last outside reference disappears, two parts of the plan may still need the same input.</p>
+  <div class="keyline">
+    <h3>Does every correlated query need new execution machinery?</h3>
+    <p>The course pairs needed only an inner join once the filter could see both IDs. For the minimum, an ordinary grouped join also works when the equality and empty-input conditions permit it.</p>
+    <p>A general solution has to establish more. Which rows ask? Can they share? Can the engine supply their input again? When one of those answers changes, the plan may need a saved input, a separate result per occurrence or a way to evaluate a subquery only when requested.</p>
+  </div>
+  <p>For the implementation inventory, continue to the <a href="001_neumann_subquery_correlation.html#code-walkthrough">code walkthrough</a>, <a href="001_neumann_subquery_correlation.html#logical-nodes">logical plan changes</a> or <a href="001_neumann_subquery_correlation.html#verification">verification guide</a>.</p>
+</section>
+  </div>
+  </div>
+</main>
+<footer class="wrap end">
+  <a href="#start">Back to the beginning ↑</a>
+  <a href="https://github.com/corasaurus-hex/pr-explainers/tree/main/apache/datafusion">Page source</a>
+  <a href="001_neumann_subquery_correlation.html">DataFusion implementation guide</a>
+</footer>
+</body>
+</html>

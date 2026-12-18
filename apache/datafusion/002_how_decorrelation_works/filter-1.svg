@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="352" height="195" viewBox="0 0 352 195" role="img" aria-labelledby="title" font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+  <title id="title">The exam filter inside the dependent join uses the current student’s ID.</title>
+  <rect width="352" height="195" fill="#f0f5f4" rx="8"/>
+  <g data-op="pair" transform="translate(176 9)">
+    <rect x="-103" width="206" height="47" rx="7" fill="#ffdfbd" stroke="#b85824" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#6e2c0b">Dependent join</text>
+    <text y="37" font-size="14" fill="#7e3b18">supply one student ID</text>
+  </g>
+  <path d="M176 56 v9 H88 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="Students" transform="translate(88 74)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#152f42">Students</text>
+    <text y="37" font-size="14" fill="#3c5462">3 rows · s.id</text>
+  </g>
+  <path d="M176 56 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="test" transform="translate(264 74)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#d7f4de" stroke="#368568" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#103f34">Filter exams</text>
+    <text y="37" font-size="14" fill="#225844">e.sid = outer s.id</text>
+  </g>
+  <path d="M264 121 v9 H264 v9" stroke="#607e88" fill="none" stroke-width="1.8"/>
+  <g data-op="Exams" transform="translate(264 139)">
+    <rect x="-80" width="160" height="47" rx="7" fill="#ffffff" stroke="#829aa4" stroke-width="1.4"/>
+    <text y="19" font-size="15" font-weight="bold" fill="#152f42">Exams</text>
+    <text y="37" font-size="14" fill="#3c5462">4 rows · e.sid</text>
+  </g>
+</svg>

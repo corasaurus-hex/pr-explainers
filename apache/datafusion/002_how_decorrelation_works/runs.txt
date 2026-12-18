@@ -1,0 +1,1319 @@
+DataFusion draft ae09b2e37 · How a subquery becomes a join
+
+DataFusion 57.0.0-dev · SessionContext · one target partition
+Revision ae09b2e37b2f28d6530c88e3487b43143183e214
+
+These are recorded results on the example data. Cells are text. NULL means a SQL null.
+The SQL file includes deliberate counterexamples and one expected scalar error.
+Selected EXPLAIN VERBOSE stages follow the results. Generated names can vary.
+
+SET datafusion.optimizer.enable_top_down_decorrelation = true;
+SET datafusion.execution.target_partitions = 1;
+
+CREATE TABLE students AS
+SELECT * FROM (VALUES
+  (1, 'Ada'), (2, 'Ben'), (3, 'Cy')
+) AS t(id, name);
+
+CREATE TABLE exams AS
+SELECT * FROM (VALUES
+  (1, 'Art', 70), (1, 'Bio', 70),
+  (1, 'CS', 90),  (2, 'Art', 80)
+) AS t(sid, course, grade);
+
+1. Who took an exam?
+SELECT s.name
+FROM students s
+WHERE EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id
+)
+ORDER BY s.name;
+
+Ada
+Ben
+
+2. Does anyone have an exam?
+SELECT s.name
+FROM students s
+WHERE EXISTS (SELECT 1 FROM exams e)
+ORDER BY s.name;
+
+Ada
+Ben
+Cy
+
+3. Keep each student with a match
+SELECT s.name FROM students s
+LEFT SEMI JOIN exams e ON e.sid = s.id
+ORDER BY s.name;
+
+Ada
+Ben
+
+4. Return all student and exam pairs
+SELECT s.name, e.course
+FROM students s
+JOIN exams e ON e.sid = s.id
+ORDER BY s.name, e.course;
+
+Ada | Art
+Ada | Bio
+Ada | CS
+Ben | Art
+
+5. Report a flag for each student
+SELECT s.name, EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id
+) AS sat
+FROM students s
+ORDER BY s.name;
+
+Ada | true
+Ben | true
+Cy | false
+
+6. Keep students with no match
+SELECT s.name
+FROM students s
+WHERE NOT EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id
+)
+ORDER BY s.name;
+
+Cy
+
+7. Ask for courses using LATERAL
+SELECT s.name, x.course
+FROM students s
+CROSS JOIN LATERAL (
+  SELECT e.course FROM exams e
+  WHERE e.sid = s.id
+) x
+ORDER BY s.name, x.course;
+
+Ada | Art
+Ada | Bio
+Ada | CS
+Ben | Art
+
+8. Pair students and exams, then apply the original test
+SELECT s.name, e.course
+FROM students s CROSS JOIN exams e
+WHERE e.sid = s.id
+ORDER BY s.name, e.course;
+
+Ada | Art
+Ada | Bio
+Ada | CS
+Ben | Art
+
+9. Keep a student’s own exams above 70
+SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+CROSS JOIN LATERAL (
+  SELECT e.sid, e.course, e.grade
+  FROM exams e
+  WHERE e.sid = s.id AND e.grade > 70
+) x
+ORDER BY s.name, x.sid, x.course;
+
+Ada | 1 | CS | 90
+Ben | 2 | Art | 80
+
+10. Filter exams by grade before matching IDs
+SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+JOIN (
+  SELECT sid, course, grade FROM exams
+  WHERE grade > 70
+) x ON x.sid = s.id
+ORDER BY s.name, x.sid, x.course;
+
+Ada | 1 | CS | 90
+Ben | 2 | Art | 80
+
+11. Keep a student’s own exams or any exam above 70
+SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+CROSS JOIN LATERAL (
+  SELECT e.sid, e.course, e.grade
+  FROM exams e
+  WHERE e.sid = s.id OR e.grade > 70
+) x
+ORDER BY s.name, x.sid, x.course;
+
+Ada | 1 | Art | 70
+Ada | 1 | Bio | 70
+Ada | 1 | CS | 90
+Ada | 2 | Art | 80
+Ben | 1 | CS | 90
+Ben | 2 | Art | 80
+Cy | 1 | CS | 90
+Cy | 2 | Art | 80
+
+12. Apply the whole OR when the two rows meet
+SELECT s.name, e.sid, e.course, e.grade
+FROM students s
+JOIN exams e
+  ON e.sid = s.id OR e.grade > 70
+ORDER BY s.name, e.sid, e.course;
+
+Ada | 1 | Art | 70
+Ada | 1 | Bio | 70
+Ada | 1 | CS | 90
+Ada | 2 | Art | 80
+Ben | 1 | CS | 90
+Ben | 2 | Art | 80
+Cy | 1 | CS | 90
+Cy | 2 | Art | 80
+
+13. Counterexample. An early grade filter loses two matches
+SELECT s.name, x.sid, x.course, x.grade
+FROM students s
+JOIN (
+  SELECT sid, course, grade FROM exams
+  WHERE grade > 70
+) x ON x.sid = s.id OR x.grade > 70
+ORDER BY s.name, x.sid, x.course;
+
+Ada | 1 | CS | 90
+Ada | 2 | Art | 80
+Ben | 1 | CS | 90
+Ben | 2 | Art | 80
+Cy | 1 | CS | 90
+Cy | 2 | Art | 80
+
+14. Find tied minima with a scalar in WHERE
+SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+WHERE e.grade = (
+  SELECT MIN(e2.grade)
+  FROM exams e2
+  WHERE e2.sid = s.id
+)
+ORDER BY s.name, e.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+Ben | Art | 80
+
+15. Show every candidate and its own minimum
+SELECT s.name, e.course, e.grade,
+       (SELECT MIN(e2.grade) FROM exams e2
+        WHERE e2.sid = s.id) AS low
+FROM students s JOIN exams e ON e.sid = s.id
+ORDER BY s.name, e.course;
+
+Ada | Art | 70 | 70
+Ada | Bio | 70 | 70
+Ada | CS | 90 | 70
+Ben | Art | 80 | 80
+
+16. Counterexample. A global minimum loses Ben
+SELECT s.name, e.course, e.grade
+FROM students s JOIN exams e ON e.sid = s.id
+WHERE e.grade = (SELECT MIN(grade) FROM exams)
+ORDER BY s.name, e.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+
+17. Filter grades before computing the minimum
+SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+WHERE e.grade = (
+  SELECT MIN(e2.grade)
+  FROM exams e2
+  WHERE e2.sid = s.id AND e2.grade > 70
+)
+ORDER BY s.name, e.course;
+
+Ada | CS | 90
+Ben | Art | 80
+
+18. Changed question. Test the grade after taking the minimum
+SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+WHERE e.grade = (
+  SELECT MIN(e2.grade)
+  FROM exams e2
+  WHERE e2.sid = s.id
+) AND e.grade > 70
+ORDER BY s.name, e.course;
+
+Ben | Art | 80
+
+19. Step 1. Find tied minima with a LATERAL input
+SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+CROSS JOIN LATERAL (
+  SELECT MIN(e2.grade) AS low
+  FROM exams e2
+  WHERE e2.sid = s.id
+) m
+WHERE e.grade = m.low
+ORDER BY s.name, e.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+Ben | Art | 80
+
+20. Step 2. Restrict the dependent calculation to distinct IDs
+WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, m.low
+  FROM d
+  CROSS JOIN LATERAL (
+    SELECT MIN(e2.grade) AS low
+    FROM exams e2
+    WHERE e2.sid = d.id
+  ) m
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+Ben | Art | 80
+
+21. Step 3. Move the grouping above the smaller dependent join
+WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, MIN(x.grade) AS low
+  FROM d
+  CROSS JOIN LATERAL (
+    SELECT e2.grade FROM exams e2
+    WHERE e2.sid = d.id
+  ) x
+  GROUP BY d.id
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+Ben | Art | 80
+
+22. Step 4. Pair the IDs with exams before the filter
+WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, MIN(e2.grade) AS low
+  FROM d CROSS JOIN exams e2
+  WHERE e2.sid = d.id
+  GROUP BY d.id
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+Ben | Art | 80
+
+23. Step 5. Use two ordinary joins
+WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s
+  JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, MIN(e2.grade) AS low
+  FROM d JOIN exams e2 ON e2.sid = d.id
+  GROUP BY d.id
+)
+SELECT l.name, l.course, l.grade
+FROM l JOIN answers a ON a.id = l.id
+WHERE l.grade = a.low
+ORDER BY l.name, l.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+Ben | Art | 80
+
+24. Step 6. Group exams directly
+WITH lows AS (
+  SELECT sid, MIN(grade) AS low
+  FROM exams
+  GROUP BY sid
+)
+SELECT s.name, e.course, e.grade
+FROM students s
+JOIN exams e ON e.sid = s.id
+JOIN lows m ON m.sid = s.id
+WHERE e.grade = m.low
+ORDER BY s.name, e.course;
+
+Ada | Art | 70
+Ada | Bio | 70
+Ben | Art | 80
+
+25. Return all six pairs of exams and courses graded 70
+SELECT e.course, x.course AS tied_course
+FROM students s
+JOIN exams e ON e.sid = s.id
+CROSS JOIN LATERAL (
+  SELECT e2.course FROM exams e2
+  WHERE e2.sid = s.id AND e2.grade = 70
+) x
+ORDER BY e.course, x.course;
+
+Art | Art
+Art | Bio
+Bio | Art
+Bio | Bio
+CS | Art
+CS | Bio
+
+26. Keep distinct student IDs in the inner join
+WITH l AS (
+  SELECT s.id, e.course
+  FROM students s JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id FROM l
+), answers AS (
+  SELECT d.id, e2.course
+  FROM d JOIN exams e2 ON e2.sid = d.id
+  WHERE e2.grade = 70
+)
+SELECT l.course, a.course AS tied_course
+FROM l JOIN answers a ON l.id = a.id
+ORDER BY l.course, a.course;
+
+Art | Art
+Art | Bio
+Bio | Art
+Bio | Bio
+CS | Art
+CS | Bio
+
+27. Counterexample. Repeating IDs produces eighteen pairs
+WITH l AS (
+  SELECT s.id, e.course
+  FROM students s JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT id FROM l
+), answers AS (
+  SELECT d.id, e2.course
+  FROM d JOIN exams e2 ON e2.sid = d.id
+  WHERE e2.grade = 70
+)
+SELECT l.course, a.course AS tied_course
+FROM l JOIN answers a ON l.id = a.id
+ORDER BY l.course, a.course;
+
+Art | Art
+Art | Art
+Art | Art
+Art | Bio
+Art | Bio
+Art | Bio
+Bio | Art
+Bio | Art
+Bio | Art
+Bio | Bio
+Bio | Bio
+Bio | Bio
+CS | Art
+CS | Art
+CS | Art
+CS | Bio
+CS | Bio
+CS | Bio
+
+28. Count exams even for a student with none
+SELECT s.name,
+       (SELECT COUNT(*) FROM exams e
+        WHERE e.sid = s.id) AS n
+FROM students s
+ORDER BY s.name;
+
+Ada | 3
+Ben | 1
+Cy | 0
+
+29. Attach counts and fill only the missing groups with zero
+WITH counts AS (
+  SELECT sid, COUNT(*) AS n
+  FROM exams GROUP BY sid
+)
+SELECT s.name, COALESCE(c.n, 0) AS n
+FROM students s
+LEFT JOIN counts c ON c.sid = s.id
+ORDER BY s.name;
+
+Ada | 3
+Ben | 1
+Cy | 0
+
+30. Compare three counts after adding an ungraded exam
+WITH marks AS (
+  SELECT sid, grade, 1 AS present FROM exams
+  UNION ALL SELECT 2, NULL, 1
+)
+SELECT s.name, COUNT(*) AS rows_after_join,
+       COUNT(m.grade) AS scored,
+       COUNT(m.present) AS attempts
+FROM students s
+LEFT JOIN marks m ON m.sid = s.id
+GROUP BY s.id, s.name
+ORDER BY s.name;
+
+Ada | 3 | 3 | 3
+Ben | 2 | 1 | 2
+Cy | 1 | 0 | 0
+
+31. Remove the zero count with HAVING
+SELECT s.name, (SELECT COUNT(*) FROM exams e
+                WHERE e.sid = s.id
+                HAVING COUNT(*) > 0) AS n
+FROM students s
+ORDER BY s.name;
+
+Ada | 3
+Ben | 1
+Cy | NULL
+
+32. Test grades inside the left join
+SELECT s.name, e.course
+FROM students s
+LEFT JOIN exams e
+  ON e.sid = s.id AND e.grade > 70
+ORDER BY s.name, e.course;
+
+Ada | CS
+Ben | Art
+Cy | NULL
+
+33. Changed question. Test grades after the left join
+SELECT s.name, e.course
+FROM students s
+LEFT JOIN exams e ON e.sid = s.id
+WHERE e.grade > 70
+ORDER BY s.name, e.course;
+
+Ada | CS
+Ben | Art
+
+34. Count exams for a request with a null ID
+WITH d AS (
+  SELECT * FROM (VALUES (1), (NULL)) AS r(id)
+), more_exams AS (
+  SELECT sid FROM exams UNION ALL SELECT NULL
+)
+SELECT d.id, (SELECT COUNT(*) FROM more_exams m
+              WHERE m.sid = d.id) AS n
+FROM d ORDER BY d.id NULLS LAST;
+
+1 | 3
+NULL | 0
+
+35. Match stored request IDs using null-safe identity
+WITH requests AS (
+  SELECT * FROM (VALUES (1), (NULL)) AS r(id)
+), more_exams AS (
+  SELECT sid, 1 AS present FROM exams
+  UNION ALL SELECT NULL, 1
+), d AS (
+  SELECT DISTINCT id FROM requests
+), answers AS (
+  SELECT d.id, COUNT(e.present) AS n
+  FROM d LEFT JOIN more_exams e ON e.sid = d.id
+  GROUP BY d.id
+)
+SELECT r.id, a.n
+FROM requests r JOIN answers a
+  ON r.id IS NOT DISTINCT FROM a.id
+ORDER BY r.id NULLS LAST;
+
+1 | 3
+NULL | 0
+
+36. Counterexample. Ordinary equality loses the null request
+WITH requests AS (
+  SELECT * FROM (VALUES (1), (NULL)) AS r(id)
+), more_exams AS (
+  SELECT sid, 1 AS present FROM exams
+  UNION ALL SELECT NULL, 1
+), d AS (
+  SELECT DISTINCT id FROM requests
+), answers AS (
+  SELECT d.id, COUNT(e.present) AS n
+  FROM d LEFT JOIN more_exams e ON e.sid = d.id
+  GROUP BY d.id
+)
+SELECT r.id, a.n
+FROM requests r JOIN answers a
+  ON r.id = a.id
+ORDER BY r.id NULLS LAST;
+
+1 | 3
+
+37. Changed question. Treat null exam IDs as matches
+WITH d AS (
+  SELECT * FROM (VALUES (1), (NULL)) AS r(id)
+), more_exams AS (
+  SELECT sid FROM exams UNION ALL SELECT NULL
+)
+SELECT d.id, (SELECT COUNT(*) FROM more_exams m
+              WHERE m.sid IS NOT DISTINCT FROM d.id) AS n
+FROM d ORDER BY d.id NULLS LAST;
+
+1 | 3
+NULL | 1
+
+38. Check for the absence of 70
+SELECT s.name, 70 NOT IN (
+  SELECT e.grade FROM exams e
+  WHERE e.sid = s.id
+) AS no_70
+FROM students s
+ORDER BY s.name;
+
+Ada | false
+Ben | true
+Cy | true
+
+39. Check again with an unknown grade
+WITH scored AS (
+  SELECT sid, grade FROM exams
+  UNION ALL SELECT 2, NULL
+)
+SELECT s.name, 70 NOT IN (
+  SELECT e.grade FROM scored e
+  WHERE e.sid = s.id
+) AS no_70
+FROM students s
+ORDER BY s.name;
+
+Ada | false
+Ben | NULL
+Cy | true
+
+40. Choose the first course by grade and name
+SELECT s.name,
+       (SELECT e.course FROM exams e
+        WHERE e.sid = s.id
+        ORDER BY e.grade, e.course
+        LIMIT 1) AS chosen
+FROM students s
+ORDER BY s.name;
+
+Ada | Art
+Ben | Art
+Cy | NULL
+
+41. Restart numbering for each student
+WITH ranked AS (
+  SELECT sid, course, ROW_NUMBER() OVER (
+    PARTITION BY sid ORDER BY grade, course
+  ) AS pos
+  FROM exams
+)
+SELECT s.name, r.course AS chosen
+FROM students s LEFT JOIN ranked r
+  ON r.sid = s.id AND r.pos = 1
+ORDER BY s.name;
+
+Ada | Art
+Ben | Art
+Cy | NULL
+
+42. Count grades below each candidate for that student
+SELECT s.name, e.course,
+       (SELECT COUNT(*) FROM exams e2
+        WHERE e2.sid = s.id
+          AND e2.grade < e.grade) AS lower_count
+FROM students s JOIN exams e ON e.sid = s.id
+ORDER BY s.name, e.course;
+
+Ada | Art | 0
+Ada | Bio | 0
+Ada | CS | 2
+Ben | Art | 0
+
+43. Use both the student and the cutoff in D
+WITH l AS (
+  SELECT s.id, s.name, e.course, e.grade
+  FROM students s JOIN exams e ON e.sid = s.id
+), d AS (
+  SELECT DISTINCT id, grade FROM l
+), answers AS (
+  SELECT d.id, d.grade, COUNT(x.sid) AS n
+  FROM d LEFT JOIN exams x
+    ON x.sid = d.id AND x.grade < d.grade
+  GROUP BY d.id, d.grade
+)
+SELECT l.name, l.course, a.n AS lower_count
+FROM l JOIN answers a
+  ON a.id = l.id
+ AND a.grade IS NOT DISTINCT FROM l.grade
+ORDER BY l.name, l.course;
+
+Ada | Art | 0
+Ada | Bio | 0
+Ada | CS | 2
+Ben | Art | 0
+
+44. Require an appeal for the same exam
+WITH appeals AS (
+  SELECT * FROM (VALUES
+    (1, 'Art'), (2, 'Bio')
+  ) AS a(sid, course)
+)
+SELECT s.name FROM students s
+WHERE EXISTS (
+  SELECT 1 FROM exams e
+  WHERE e.sid = s.id AND EXISTS (
+    SELECT 1 FROM appeals a
+    WHERE a.sid = s.id
+      AND a.course = e.course
+  )
+)
+ORDER BY s.name;
+
+Ada
+
+45. Return the same student with two semi joins
+WITH appeals AS (
+  SELECT * FROM (VALUES
+    (1, 'Art'), (2, 'Bio')
+  ) AS a(sid, course)
+)
+SELECT s.name FROM students s
+LEFT SEMI JOIN (
+  SELECT e.sid FROM exams e
+  LEFT SEMI JOIN appeals a
+    ON a.sid = e.sid AND a.course = e.course
+) eligible ON eligible.sid = s.id
+ORDER BY s.name;
+
+Ada
+
+46. Ask only Ben and Cy for one course
+SELECT s.name,
+       CASE WHEN s.id = 1 THEN 'skip'
+            ELSE (SELECT e.course FROM exams e
+                  WHERE e.sid = s.id)
+       END AS course
+FROM students s
+ORDER BY s.name;
+
+Ada | skip
+Ben | Art
+Cy | NULL
+
+47. Expected error. A scalar for Ada finds a second course
+SELECT s.name,
+       (SELECT e.course FROM exams e
+        WHERE e.sid = s.id) AS course
+FROM students s
+ORDER BY s.name;
+
+Execution error: Scalar subquery returned more than one row
+
+
+SELECTED PLANS
+
+1. Who took an exam?
+
+logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name
+    LeftSemi Join: s.id = __correlated_sq_1.sid
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      SubqueryAlias: __correlated_sq_1
+        SubqueryAlias: e
+          TableScan: exams projection=[sid]
+
+5. Report a flag for each student
+
+logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name, __correlated_sq_1.mark IS TRUE AS sat
+    LeftMark Join: s.id = __correlated_sq_1.sid
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      SubqueryAlias: __correlated_sq_1
+        SubqueryAlias: e
+          TableScan: exams projection=[sid]
+
+7. Ask for courses using LATERAL
+
+initial_logical_plan
+Sort: s.name ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.course
+    Cross Join:
+      SubqueryAlias: s
+        TableScan: students
+      SubqueryAlias: x
+        Subquery:
+          Projection: e.course
+            Filter: e.sid = outer_ref(s.id)
+              SubqueryAlias: e
+                TableScan: exams
+
+logical_plan
+Sort: s.name ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.course
+    Inner Join: s.id = x.sid
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      SubqueryAlias: x
+        Projection: e.course, e.sid
+          SubqueryAlias: e
+            TableScan: exams projection=[sid, course]
+
+physical_plan
+SortExec: expr=[name@0 ASC NULLS LAST, course@1 ASC NULLS LAST], preserve_partitioning=[false]
+  HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, sid@1)], projection=[name@1, course@2]
+    DataSourceExec: partitions=1, partition_sizes=[1]
+    DataSourceExec: partitions=1, partition_sizes=[1]
+
+
+9. Keep a student’s own exams above 70
+
+initial_logical_plan
+Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Cross Join:
+      SubqueryAlias: s
+        TableScan: students
+      SubqueryAlias: x
+        Subquery:
+          Projection: e.sid, e.course, e.grade
+            Filter: e.sid = outer_ref(s.id) AND e.grade > Int64(70)
+              SubqueryAlias: e
+                TableScan: exams
+
+logical_plan after top_down_decorrelation
+SAME TEXT AS ABOVE
+
+logical_plan after decorrelate_lateral_join
+Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Inner Join:  Filter: x.sid = s.id
+      SubqueryAlias: s
+        TableScan: students
+      SubqueryAlias: x
+        Projection: e.sid, e.course, e.grade
+          Filter: e.grade > Int64(70)
+            SubqueryAlias: e
+              TableScan: exams
+
+logical_plan
+Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Inner Join: s.id = x.sid
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      SubqueryAlias: x
+        SubqueryAlias: e
+          Filter: exams.grade > Int64(70)
+            TableScan: exams projection=[sid, course, grade]
+
+
+11. Keep a student’s own exams or any exam above 70
+
+initial_logical_plan
+Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Cross Join:
+      SubqueryAlias: s
+        TableScan: students
+      SubqueryAlias: x
+        Subquery:
+          Projection: e.sid, e.course, e.grade
+            Filter: e.sid = outer_ref(s.id) OR e.grade > Int64(70)
+              SubqueryAlias: e
+                TableScan: exams
+
+logical_plan after top_down_decorrelation
+SAME TEXT AS ABOVE
+
+logical_plan after decorrelate_lateral_join
+Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Inner Join:  Filter: x.sid = s.id OR x.grade > Int64(70)
+      SubqueryAlias: s
+        TableScan: students
+      SubqueryAlias: x
+        Projection: e.sid, e.course, e.grade
+          SubqueryAlias: e
+            TableScan: exams
+
+logical_plan
+Sort: s.name ASC NULLS LAST, x.sid ASC NULLS LAST, x.course ASC NULLS LAST
+  Projection: s.name, x.sid, x.course, x.grade
+    Inner Join:  Filter: x.sid = s.id OR x.grade > Int64(70)
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      SubqueryAlias: x
+        SubqueryAlias: e
+          TableScan: exams projection=[sid, course, grade]
+
+
+14. Find tied minima with a scalar in WHERE
+
+initial_logical_plan
+Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, e.grade
+    Filter: e.grade = (<subquery>)
+      Subquery:
+        Projection: min(e2.grade)
+          Aggregate: groupBy=[[]], aggr=[[min(e2.grade)]]
+            Filter: e2.sid = outer_ref(s.id)
+              SubqueryAlias: e2
+                TableScan: exams
+      Inner Join:  Filter: e.sid = s.id
+        SubqueryAlias: s
+          TableScan: students
+        SubqueryAlias: e
+          TableScan: exams
+
+logical_plan after top_down_decorrelation
+Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, e.grade
+    Filter: e.grade = __datafusion_dependent_scalar((<subquery>), s.id)
+      Subquery:
+        Projection: min(e2.grade)
+          Aggregate: groupBy=[[]], aggr=[[min(e2.grade)]]
+            Filter: e2.sid = (<subquery>)
+              Subquery:
+                ScalarCapture: slot=0
+              SubqueryAlias: e2
+                TableScan: exams
+      Inner Join:  Filter: e.sid = s.id
+        SubqueryAlias: s
+          TableScan: students
+        SubqueryAlias: e
+          TableScan: exams
+
+logical_plan
+Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, e.grade
+    Filter: e.grade = __datafusion_dependent_scalar((<subquery>), s.id)
+      Subquery:
+        Aggregate: groupBy=[[]], aggr=[[min(e2.grade)]]
+          SubqueryAlias: e2
+            Projection: exams.grade
+              Filter: exams.sid = (<subquery>)
+                Subquery:
+                  ScalarCapture: slot=0
+                TableScan: exams projection=[sid, grade]
+      Projection: s.id, s.name, e.course, e.grade
+        Inner Join: s.id = e.sid
+          SubqueryAlias: s
+            TableScan: students projection=[id, name]
+          SubqueryAlias: e
+            Filter: exams.grade = __datafusion_dependent_scalar((<subquery>), exams.sid)
+              Subquery:
+                Aggregate: groupBy=[[]], aggr=[[min(e2.grade)]]
+                  SubqueryAlias: e2
+                    Projection: exams.grade
+                      Filter: exams.sid = (<subquery>)
+                        Subquery:
+                          ScalarCapture: slot=0
+                        TableScan: exams projection=[sid, grade]
+              TableScan: exams projection=[sid, course, grade]
+
+physical_plan
+ScalarSubqueryExec: subqueries=1
+  SortExec: expr=[name@0 ASC NULLS LAST, course@1 ASC NULLS LAST], preserve_partitioning=[false]
+    FilterExec: __scalar_demand_0@4, projection=[name@1, course@2, grade@3]
+      ScalarDemandExec: exprs=1
+        HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, sid@0)], projection=[id@0, name@1, course@3, grade@4]
+          DataSourceExec: partitions=1, partition_sizes=[1]
+          FilterExec: __scalar_demand_0@3, projection=[sid@0, course@1, grade@2]
+            ScalarDemandExec: exprs=1
+              DataSourceExec: partitions=1, partition_sizes=[1]
+  ScalarSubqueryExec: subqueries=1
+    AggregateExec: mode=Single, gby=[], aggr=[min(e2.grade)]
+      FilterExec: __scalar_demand_0@2, projection=[grade@1]
+        ScalarDemandExec: exprs=1
+          DataSourceExec: partitions=1, partition_sizes=[1]
+    CooperativeExec
+      ScalarCaptureExec: slot=0
+
+
+19. Step 1. Find tied minima with a LATERAL input
+
+initial_logical_plan
+Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, e.grade
+    Filter: e.grade = m.low
+      Cross Join:
+        Inner Join:  Filter: e.sid = s.id
+          SubqueryAlias: s
+            TableScan: students
+          SubqueryAlias: e
+            TableScan: exams
+        SubqueryAlias: m
+          Subquery:
+            Projection: min(e2.grade) AS low
+              Aggregate: groupBy=[[]], aggr=[[min(e2.grade)]]
+                Filter: e2.sid = outer_ref(s.id)
+                  SubqueryAlias: e2
+                    TableScan: exams
+
+logical_plan after top_down_decorrelation
+Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, e.grade
+    Filter: e.grade = m.low
+      MaterializedCte: name=__datafusion_binding_1
+        Inner Join:  Filter: e.sid = s.id
+          SubqueryAlias: s
+            TableScan: students
+          SubqueryAlias: e
+            TableScan: exams
+        MaterializedCte: name=__datafusion_binding_3
+          Distinct:
+            Projection: s.id AS __datafusion_binding_2
+              MaterializedCteScan: name=__datafusion_binding_1
+          Projection: s.id, s.name, e.sid, e.course, e.grade, m.low
+            Inner Join: s.id = m.__datafusion_binding_5
+              MaterializedCteScan: name=__datafusion_binding_1
+              SubqueryAlias: m
+                Projection: min(e2.grade) AS low, __datafusion_binding_5
+                  Projection: __datafusion_binding_4 AS min(e2.grade), __datafusion_binding_5
+                    Projection: __datafusion_binding_2 AS __datafusion_binding_5, CASE WHEN __datafusion_binding_6 IS NOT NULL THEN __datafusion_binding_4 ELSE __datafusion_dependent_scalar((<subquery>)) END AS __datafusion_binding_4
+                      Subquery:
+                        Aggregate: groupBy=[[]], aggr=[[min(e2.grade) AS __datafusion_binding_4]]
+                          EmptyRelation: rows=0
+                      Left Join: __datafusion_binding_2 = __datafusion_binding_5
+                        MaterializedCteScan: name=__datafusion_binding_3
+                        Projection: __datafusion_binding_5, __datafusion_binding_4, Boolean(true) AS __datafusion_binding_6
+                          Aggregate: groupBy=[[__datafusion_binding_2 AS __datafusion_binding_5]], aggr=[[min(e2.grade) AS __datafusion_binding_4]]
+                            Filter: e2.sid = __datafusion_binding_2
+                              Cross Join:
+                                SubqueryAlias: e2
+                                  TableScan: exams
+                                MaterializedCteScan: name=__datafusion_binding_3
+
+logical_plan
+Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  MaterializedCte: name=__datafusion_binding_1
+    Projection: s.id, s.name, e.course, e.grade
+      Inner Join: s.id = e.sid
+        SubqueryAlias: s
+          TableScan: students projection=[id, name]
+        SubqueryAlias: e
+          TableScan: exams projection=[sid, course, grade]
+    MaterializedCte: name=__datafusion_binding_3
+      Aggregate: groupBy=[[__datafusion_binding_2]], aggr=[[]]
+        Projection: s.id AS __datafusion_binding_2
+          MaterializedCteScan: name=__datafusion_binding_1 projection=[id]
+      Projection: s.name, e.course, e.grade
+        Inner Join: s.id = m.__datafusion_binding_5 Filter: m.low = e.grade
+          MaterializedCteScan: name=__datafusion_binding_1
+          SubqueryAlias: m
+            Projection: CASE WHEN __datafusion_binding_6 IS NOT NULL THEN __datafusion_binding_4 ELSE __datafusion_dependent_scalar((<subquery>)) END AS low, __datafusion_binding_2 AS __datafusion_binding_5
+              Subquery:
+                Aggregate: groupBy=[[]], aggr=[[min(e2.grade) AS __datafusion_binding_4]]
+                  EmptyRelation: rows=0
+              Left Join: __datafusion_binding_2 = __datafusion_binding_5
+                MaterializedCteScan: name=__datafusion_binding_3
+                Projection: __datafusion_binding_5, __datafusion_binding_4, Boolean(true) AS __datafusion_binding_6
+                  Aggregate: groupBy=[[__datafusion_binding_2 AS __datafusion_binding_5]], aggr=[[min(e2.grade) AS __datafusion_binding_4]]
+                    Projection: e2.grade, __datafusion_binding_2
+                      Inner Join: e2.sid = __datafusion_binding_2
+                        SubqueryAlias: e2
+                          TableScan: exams projection=[sid, grade]
+                        MaterializedCteScan: name=__datafusion_binding_3
+
+physical_plan
+ScalarSubqueryExec: subqueries=1
+  SortExec: expr=[name@0 ASC NULLS LAST, course@1 ASC NULLS LAST], preserve_partitioning=[false]
+    MaterializedCteExec: name=__datafusion_binding_1
+      HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, sid@0)], projection=[id@0, name@1, course@3, grade@4]
+        DataSourceExec: partitions=1, partition_sizes=[1]
+        DataSourceExec: partitions=1, partition_sizes=[1]
+      MaterializedCteExec: name=__datafusion_binding_3
+        AggregateExec: mode=Single, gby=[__datafusion_binding_2@0 as __datafusion_binding_2], aggr=[]
+          ProjectionExec: expr=[id@0 as __datafusion_binding_2]
+            MaterializedCteScanExec: name=__datafusion_binding_1, projection=[id]
+        HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(id@0, __datafusion_binding_5@1)], filter=low@1 = grade@0, projection=[name@1, course@2, grade@3], NullsEqual: true
+          MaterializedCteScanExec: name=__datafusion_binding_1
+          ProjectionExec: expr=[__scalar_demand_0@4 as low, __datafusion_binding_2@0 as __datafusion_binding_5]
+            ScalarDemandExec: exprs=1
+              HashJoinExec: mode=CollectLeft, join_type=Left, on=[(__datafusion_binding_2@0, __datafusion_binding_5@0)], NullsEqual: true
+                MaterializedCteScanExec: name=__datafusion_binding_3
+                ProjectionExec: expr=[__datafusion_binding_5@0 as __datafusion_binding_5, __datafusion_binding_4@1 as __datafusion_binding_4, true as __datafusion_binding_6]
+                  AggregateExec: mode=Single, gby=[__datafusion_binding_2@1 as __datafusion_binding_5], aggr=[min(e2.grade) as __datafusion_binding_4]
+                    HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(__datafusion_binding_2@0, sid@0)], projection=[grade@2, __datafusion_binding_2@0]
+                      MaterializedCteScanExec: name=__datafusion_binding_3
+                      DataSourceExec: partitions=1, partition_sizes=[1]
+  ProjectionExec: expr=[NULL as __datafusion_binding_4]
+    PlaceholderRowExec
+
+
+28. Count exams even for a student with none
+
+logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name, CASE WHEN __datafusion_binding_3.__datafusion_binding_2 IS NOT NULL THEN __datafusion_binding_3.__datafusion_binding_2 ELSE Int64(0) END AS n
+    Left Join: s.id = __datafusion_binding_3.__datafusion_binding_1
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      SubqueryAlias: __datafusion_binding_3
+        Aggregate: groupBy=[[e.sid AS __datafusion_binding_1]], aggr=[[count(Int64(1)) AS __datafusion_binding_2]]
+          SubqueryAlias: e
+            TableScan: exams projection=[sid]
+
+39. Check again with an unknown grade
+
+logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name, __datafusion_binding_5.mark IS DISTINCT FROM Boolean(true) AND (__datafusion_binding_6.mark IS NOT DISTINCT FROM Boolean(true) AND Boolean(NULL) OR __datafusion_binding_6.mark IS DISTINCT FROM Boolean(true)) AS no_70
+    MaterializedCte: name=__datafusion_binding_1
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      MaterializedCte: name=__datafusion_binding_3
+        Aggregate: groupBy=[[__datafusion_binding_2]], aggr=[[]]
+          Projection: s.id AS __datafusion_binding_2
+            MaterializedCteScan: name=__datafusion_binding_1 projection=[id]
+        MaterializedCte: name=__datafusion_binding_4
+          Projection: e.grade, __datafusion_binding_2
+            Inner Join: e.sid = __datafusion_binding_2
+              SubqueryAlias: e
+                SubqueryAlias: scored
+                  Union
+                    TableScan: exams projection=[sid, grade]
+                    Projection: Int64(2) AS sid, Int64(NULL) AS grade
+                      EmptyRelation: rows=1
+              MaterializedCteScan: name=__datafusion_binding_3
+          LeftMark Join: s.id = __datafusion_binding_6.__datafusion_binding_2
+            LeftMark Join: s.id = __datafusion_binding_5.__datafusion_binding_2
+              MaterializedCteScan: name=__datafusion_binding_1
+              SubqueryAlias: __datafusion_binding_5
+                Projection: __datafusion_binding_2
+                  Filter: e.grade = Int64(70) IS TRUE
+                    MaterializedCteScan: name=__datafusion_binding_4
+            SubqueryAlias: __datafusion_binding_6
+              Projection: __datafusion_binding_2
+                Filter: e.grade = Int64(70) IS NULL
+                  MaterializedCteScan: name=__datafusion_binding_4
+
+40. Choose the first course by grade and name
+
+logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name, __datafusion_binding_7.course AS chosen
+    MaterializedCte: name=__datafusion_binding_1
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      MaterializedCte: name=__datafusion_binding_3
+        Aggregate: groupBy=[[__datafusion_binding_2]], aggr=[[]]
+          Projection: s.id AS __datafusion_binding_2
+            MaterializedCteScan: name=__datafusion_binding_1 projection=[id]
+        Left Join: s.id = __datafusion_binding_7.__datafusion_binding_2
+          MaterializedCteScan: name=__datafusion_binding_1
+          SubqueryAlias: __datafusion_binding_7
+            SubqueryAlias: __datafusion_scalar
+              Projection: e.course, __datafusion_binding_2
+                Sort: __datafusion_binding_4 ASC NULLS LAST, __datafusion_binding_5 ASC NULLS LAST
+                  Projection: e.course, __datafusion_binding_2, __datafusion_binding_4, __datafusion_binding_5
+                    Filter: __datafusion_binding_6 <= UInt64(1)
+                      WindowAggr: windowExpr=[[row_number() PARTITION BY [__datafusion_binding_2] ORDER BY [__datafusion_binding_4 ASC NULLS LAST, __datafusion_binding_5 ASC NULLS LAST] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW AS __datafusion_binding_6]]
+                        Projection: e.course, __datafusion_binding_2, e.grade AS __datafusion_binding_4, e.course AS __datafusion_binding_5
+                          Inner Join: e.sid = __datafusion_binding_2
+                            SubqueryAlias: e
+                              TableScan: exams projection=[sid, course, grade]
+                            MaterializedCteScan: name=__datafusion_binding_3
+
+42. Count grades below each candidate for that student
+
+logical_plan
+Sort: s.name ASC NULLS LAST, e.course ASC NULLS LAST
+  Projection: s.name, e.course, __datafusion_binding_9.count(*) AS lower_count
+    MaterializedCte: name=__datafusion_binding_1
+      Projection: s.id, s.name, e.course, e.grade
+        Inner Join: s.id = e.sid
+          SubqueryAlias: s
+            TableScan: students projection=[id, name]
+          SubqueryAlias: e
+            TableScan: exams projection=[sid, course, grade]
+      MaterializedCte: name=__datafusion_binding_4
+        Aggregate: groupBy=[[__datafusion_binding_2, __datafusion_binding_3]], aggr=[[]]
+          Projection: s.id AS __datafusion_binding_2, e.grade AS __datafusion_binding_3
+            MaterializedCteScan: name=__datafusion_binding_1 projection=[id, grade]
+        Left Join: s.id = __datafusion_binding_9.__datafusion_binding_6, e.grade = __datafusion_binding_9.__datafusion_binding_7
+          MaterializedCteScan: name=__datafusion_binding_1
+          SubqueryAlias: __datafusion_binding_9
+            SubqueryAlias: __datafusion_scalar
+              Projection: CASE WHEN __datafusion_binding_8 IS NOT NULL THEN __datafusion_binding_5 ELSE __datafusion_dependent_scalar((<subquery>)) END AS count(*), __datafusion_binding_2 AS __datafusion_binding_6, __datafusion_binding_3 AS __datafusion_binding_7
+                Subquery:
+                  Aggregate: groupBy=[[]], aggr=[[count(Int64(1)) AS __datafusion_binding_5]]
+                    EmptyRelation: rows=0
+                Left Join: __datafusion_binding_2 = __datafusion_binding_6, __datafusion_binding_3 = __datafusion_binding_7
+                  MaterializedCteScan: name=__datafusion_binding_4
+                  Projection: __datafusion_binding_6, __datafusion_binding_7, __datafusion_binding_5, Boolean(true) AS __datafusion_binding_8
+                    Aggregate: groupBy=[[__datafusion_binding_2 AS __datafusion_binding_6, __datafusion_binding_3 AS __datafusion_binding_7]], aggr=[[count(Int64(1)) AS __datafusion_binding_5]]
+                      Projection: __datafusion_binding_2, __datafusion_binding_3
+                        Inner Join: e2.sid = __datafusion_binding_2 Filter: e2.grade < __datafusion_binding_3
+                          SubqueryAlias: e2
+                            TableScan: exams projection=[sid, grade]
+                          MaterializedCteScan: name=__datafusion_binding_4
+
+44. Require an appeal for the same exam
+
+initial_logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name
+    Filter: EXISTS (<subquery>)
+      Subquery:
+        Projection: Int64(1)
+          Filter: e.sid = outer_ref(s.id) AND EXISTS (<subquery>)
+            Subquery:
+              Projection: Int64(1)
+                Filter: a.sid = outer_ref(s.id) AND a.course = outer_ref(e.course)
+                  SubqueryAlias: a
+                    SubqueryAlias: appeals
+                      Projection: a.sid, a.course
+                        SubqueryAlias: a
+                          Projection: column1 AS sid, column2 AS course
+                            Values: (Int64(1), Utf8("Art")), (Int64(2), Utf8("Bio"))
+            SubqueryAlias: e
+              TableScan: exams
+      SubqueryAlias: s
+        TableScan: students
+
+logical_plan after top_down_decorrelation
+Sort: s.name ASC NULLS LAST
+  Projection: s.name
+    MaterializedCte: name=__datafusion_binding_1
+      SubqueryAlias: s
+        TableScan: students
+      MaterializedCte: name=__datafusion_binding_3
+        Distinct:
+          Projection: s.id AS __datafusion_binding_2
+            MaterializedCteScan: name=__datafusion_binding_1
+        LeftSemi Join: s.id = __datafusion_binding_2
+          MaterializedCteScan: name=__datafusion_binding_1
+          Projection: Int64(1), __datafusion_binding_2
+            MaterializedCte: name=__datafusion_binding_4
+              Filter: e.sid = __datafusion_binding_2
+                Cross Join:
+                  SubqueryAlias: e
+                    TableScan: exams
+                  MaterializedCteScan: name=__datafusion_binding_3
+              MaterializedCte: name=__datafusion_binding_7
+                Distinct:
+                  Projection: __datafusion_binding_2 AS __datafusion_binding_5, e.course AS __datafusion_binding_6
+                    MaterializedCteScan: name=__datafusion_binding_4
+                LeftSemi Join: __datafusion_binding_2 = __datafusion_binding_5, e.course = __datafusion_binding_6
+                  MaterializedCteScan: name=__datafusion_binding_4
+                  Projection: Int64(1), __datafusion_binding_5, __datafusion_binding_6
+                    Filter: a.sid = __datafusion_binding_5 AND a.course = __datafusion_binding_6
+                      Cross Join:
+                        SubqueryAlias: a
+                          SubqueryAlias: appeals
+                            Projection: a.sid, a.course
+                              SubqueryAlias: a
+                                Projection: column1 AS sid, column2 AS course
+                                  Values: (Int64(1), Utf8("Art")), (Int64(2), Utf8("Bio"))
+                        MaterializedCteScan: name=__datafusion_binding_7
+
+logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name
+    MaterializedCte: name=__datafusion_binding_1
+      SubqueryAlias: s
+        TableScan: students projection=[id, name]
+      MaterializedCte: name=__datafusion_binding_3
+        Aggregate: groupBy=[[__datafusion_binding_2]], aggr=[[]]
+          Projection: s.id AS __datafusion_binding_2
+            MaterializedCteScan: name=__datafusion_binding_1 projection=[id]
+        LeftSemi Join: s.id = __datafusion_binding_2
+          MaterializedCteScan: name=__datafusion_binding_1
+          Projection: __datafusion_binding_2
+            MaterializedCte: name=__datafusion_binding_4
+              Projection: e.course, __datafusion_binding_2
+                Inner Join: e.sid = __datafusion_binding_2
+                  SubqueryAlias: e
+                    TableScan: exams projection=[sid, course]
+                  MaterializedCteScan: name=__datafusion_binding_3
+              MaterializedCte: name=__datafusion_binding_7
+                Aggregate: groupBy=[[__datafusion_binding_5, __datafusion_binding_6]], aggr=[[]]
+                  Projection: __datafusion_binding_2 AS __datafusion_binding_5, e.course AS __datafusion_binding_6
+                    MaterializedCteScan: name=__datafusion_binding_4
+                LeftSemi Join: __datafusion_binding_2 = __datafusion_binding_5, e.course = __datafusion_binding_6
+                  MaterializedCteScan: name=__datafusion_binding_4
+                  RightSemi Join: a.sid = __datafusion_binding_5, a.course = __datafusion_binding_6
+                    SubqueryAlias: a
+                      SubqueryAlias: appeals
+                        SubqueryAlias: a
+                          Projection: column1 AS sid, column2 AS course
+                            Values: (Int64(1), Utf8("Art")), (Int64(2), Utf8("Bio"))
+                    MaterializedCteScan: name=__datafusion_binding_7
+
+physical_plan
+SortExec: expr=[name@0 ASC NULLS LAST], preserve_partitioning=[false]
+  ProjectionExec: expr=[name@1 as name]
+    MaterializedCteExec: name=__datafusion_binding_1
+      DataSourceExec: partitions=1, partition_sizes=[1]
+      MaterializedCteExec: name=__datafusion_binding_3
+        AggregateExec: mode=Single, gby=[__datafusion_binding_2@0 as __datafusion_binding_2], aggr=[]
+          ProjectionExec: expr=[id@0 as __datafusion_binding_2]
+            MaterializedCteScanExec: name=__datafusion_binding_1, projection=[id]
+        HashJoinExec: mode=CollectLeft, join_type=RightSemi, on=[(__datafusion_binding_2@0, id@0)], NullsEqual: true
+          ProjectionExec: expr=[__datafusion_binding_2@1 as __datafusion_binding_2]
+            MaterializedCteExec: name=__datafusion_binding_4
+              HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(__datafusion_binding_2@0, sid@0)], projection=[course@2, __datafusion_binding_2@0]
+                MaterializedCteScanExec: name=__datafusion_binding_3
+                DataSourceExec: partitions=1, partition_sizes=[1]
+              MaterializedCteExec: name=__datafusion_binding_7
+                AggregateExec: mode=Single, gby=[__datafusion_binding_5@0 as __datafusion_binding_5, __datafusion_binding_6@1 as __datafusion_binding_6], aggr=[]
+                  ProjectionExec: expr=[__datafusion_binding_2@1 as __datafusion_binding_5, course@0 as __datafusion_binding_6]
+                    MaterializedCteScanExec: name=__datafusion_binding_4
+                HashJoinExec: mode=CollectLeft, join_type=LeftSemi, on=[(__datafusion_binding_2@1, __datafusion_binding_5@0), (course@0, __datafusion_binding_6@1)], NullsEqual: true
+                  MaterializedCteScanExec: name=__datafusion_binding_4
+                  HashJoinExec: mode=CollectLeft, join_type=RightSemi, on=[(sid@0, __datafusion_binding_5@0), (course@1, __datafusion_binding_6@1)]
+                    ProjectionExec: expr=[column1@0 as sid, column2@1 as course]
+                      DataSourceExec: partitions=1, partition_sizes=[1]
+                    MaterializedCteScanExec: name=__datafusion_binding_7
+          MaterializedCteScanExec: name=__datafusion_binding_1
+
+
+46. Ask only Ben and Cy for one course
+
+logical_plan
+Sort: s.name ASC NULLS LAST
+  Projection: s.name, CASE WHEN s.id = Int64(1) THEN Utf8("skip") ELSE __datafusion_dependent_scalar((<subquery>), s.id) END AS course
+    Subquery:
+      SubqueryAlias: e
+        Projection: exams.course
+          Filter: exams.sid = (<subquery>)
+            Subquery:
+              ScalarCapture: slot=0
+            TableScan: exams projection=[sid, course]
+    SubqueryAlias: s
+      TableScan: students projection=[id, name]
