@@ -126,13 +126,16 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
 .views { grid-template-columns: repeat(4, auto); border-bottom: 1px solid var(--line); padding-block: .34rem; }
 #playground [aria-pressed="true"], #playground [aria-pressed="true"]:hover:enabled { color: white; background: var(--ink); }
 #playground .views [aria-pressed="true"], #playground .views [aria-pressed="true"]:hover:enabled { color: white; background: var(--green); }
-.build-options { margin-block: .35rem; gap: 0 .65rem; }
-.build-options label { display: flex; align-items: center; gap: .4rem; min-height: 2.4rem; font-size: .91rem; cursor: pointer; }
-.build-options input { width: 1.1rem; height: 1.1rem; accent-color: var(--green); }
+#build-info { margin-block: .65rem; }
 #build-info a { font: .88rem/1.35 var(--mono); }
 #lab-status { margin-block: .65rem; font-weight: 630; }
 #lab-results p { margin-block: .65rem; }
 #lab-results .lab-warning { color: var(--rust); }
+.sql-facts { padding: .6rem .8rem; border-radius: .45rem; background: #e2ebe7; color: var(--ink); font-size: .91rem; }
+.sql-facts div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; }
+.sql-facts div + div { margin-top: .25rem; }
+.sql-facts code { padding-inline: .32rem; border-radius: .24rem; background: var(--paper); overflow-wrap: anywhere; }
+#lab-results p strong { color: var(--ink); }
 #lab-results pre {
   margin-bottom: .6rem;
   max-height: 47dvh;
@@ -144,7 +147,8 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
 .row-scroll td { white-space: pre; font-family: var(--mono); font-size: .91rem; }
 .row-scroll small { display: block; font: 400 .8rem/1.4 var(--mono); color: var(--dim); }
 .row-scroll i { color: var(--rust); }
-.lab-steps { display: grid; grid-template-columns: 2.7rem minmax(0,1fr) 2.7rem; gap: .45rem; }
+.lab-steps { display: grid; grid-template-columns: 2.7rem minmax(0,1fr) 2.7rem; gap: .45rem; margin-bottom: .65rem; }
+.default-sql { margin-top: .85rem; border-top: 1px solid var(--line); padding-top: .6rem; }
 #playground .lab-steps select { margin: 0; }
 #playground .lab-steps button { padding: 0; font-size: 1.3rem; }
 .lab-notes { padding: .35rem var(--edge) .65rem; border-top: 1px solid var(--line); }

@@ -106,11 +106,10 @@ def build(repo, name, revision, work):
     for p in metadata["packages"]:
         if p["source"] and (p["name"], p["version"]) not in locked:
             raise ValueError(f"Unpinned dependency {p['name']} {p['version']}")
-    subprocess.run(
-        ["cargo", "build", "--locked", "--release", "--target", TARGET],
-        check=True,
-        **args,
-    )
+    command = ["cargo", "build", "--locked", "--release", "--target", TARGET]
+    if name == "draft":
+        command.extend(["--features", "explicit-joins"])
+    subprocess.run(command, check=True, **args)
     wasm = Path(env["CARGO_TARGET_DIR"]) / TARGET / "release/datafusion_reader.wasm"
     subprocess.run(
         [

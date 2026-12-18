@@ -12,6 +12,9 @@ license = "Apache-2.0"
 crate-type = ["cdylib"]
 path = "engine.rs"
 
+[features]
+explicit-joins = []
+
 [dependencies]
 chrono = { version = "0.4", features = ["wasmbind"] }
 datafusion = { path = "../datafusion/core", default-features = false, features = [

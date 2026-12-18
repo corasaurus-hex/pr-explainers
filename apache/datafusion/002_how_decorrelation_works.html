@@ -7,9 +7,9 @@
   <title>How a subquery becomes a join · Apache DataFusion · PR Explainers</title>
   <link rel="icon" href="001_neumann_subquery_correlation/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="002_how_decorrelation_works/reader.css">
-  <link rel="stylesheet" href="002_how_decorrelation_works/playground.css">
+  <link rel="stylesheet" href="002_how_decorrelation_works/playground.css?v=2d65b85de">
   <script defer src="002_how_decorrelation_works/reader.js"></script>
-  <script type="module" src="002_how_decorrelation_works/playground.js"></script>
+  <script type="module" src="002_how_decorrelation_works/playground.js?v=2d65b85de"></script>
 </head>
 <body id="start">
 <a class="skip" href="#one-student">Skip to the first example</a>
@@ -117,7 +117,7 @@ ORDER BY s.name;</code></pre>
   </details>
   <details class="aside" id="setup">
     <summary>Use these tables in DataFusion</summary>
-    <p>Use a fresh session at the <a href="https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56">draft revision 050179fd8</a>. Run this setup once, then any example. The draft’s experimental setting defaults to off. The second setting keeps these recorded plans to one target partition.</p>
+    <p>Use a fresh session at the <a href="https://github.com/corasaurus-hex/datafusion/tree/2d65b85deb6a44779600d046fc88e52e52a0fc2b">draft revision 2d65b85de</a>. Run this setup once, then any example. The draft’s experimental setting defaults to off. The second setting keeps these recorded plans to one target partition.</p>
     <pre class="sql" data-sql="setup"><code>SET datafusion.optimizer.enable_top_down_decorrelation = true;
 SET datafusion.execution.target_partitions = 1;
 
@@ -150,6 +150,13 @@ SELECT * FROM (VALUES
       <pre class="sql" data-sql="semi"><code>SELECT s.name FROM students s
 LEFT SEMI JOIN exams e ON e.sid = s.id
 ORDER BY s.name;</code></pre>
+      <details class="aside lab-invite" hidden>
+        <summary>Watch the subquery become a join</summary>
+        <p>Open <a href="#try-1-sql-1">the SQL before optimization</a>. Inside <code>EXISTS</code>, the query over exams reaches out to read <code>s.id</code> from the current student.</p>
+        <p>Tap <strong>→</strong> once. The rule called <code>decorrelate_predicate_subquery</code> moves the comparison into <a href="#try-1-sql-2">the join’s <code>ON</code> clause</a>. Both IDs are now in scope. The exams side can stand on its own.</p>
+        <p>Step forward to <a href="#try-1-sql">the final SQL</a>. The join only needs the student ID from each exam, so the optimizer can drop the <code>1</code> in <code>SELECT 1</code>. Here <code>__correlated_sq_1</code> is just the name DataFusion gave the exams side.</p>
+        <p>Switch to <strong>Logical plan</strong> at any step to see the operations behind that SQL. In the <a href="#try-1-physical">physical plan</a>, DataFusion swaps the inputs of the hash join. It keeps students on the right, so the join says <code>RightSemi</code>. Ada still appears once.</p>
+      </details>
     </div>
     <div data-option="All matching pairs">
       <h4>Which courses did each student take?</h4>
@@ -461,8 +468,8 @@ ORDER BY s.name, x.sid, x.course;</code></pre>
   <p>With <code>AND</code>, both tests have to pass. With <code>OR</code>, either test can save the row. Checking which columns a test reads is only half the decision. We also need to know what the other test could still change.</p>
   <details class="aside">
     <summary>How did DataFusion decide?</summary>
-    <p>In <a href="002_how_decorrelation_works/runs.txt">the recordings for queries 9 and 11</a>, the top-down pass leaves both queries alone. DataFusion’s existing <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/decorrelate_lateral_join.rs#L68-L100">lateral join rule</a> handles them.</p>
-    <p>That rule <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/decorrelate.rs#L463-L477">splits the filter at <code>AND</code></a> and looks for outer references in each part. Here the ID test reads <code>s.id</code>. The grade test reads only <code>e.grade</code>. With <code>OR</code>, the whole expression stays one part, and that part needs the student ID.</p>
+    <p>In <a href="002_how_decorrelation_works/runs.txt">the recordings for queries 9 and 11</a>, the top-down pass leaves both queries alone. DataFusion’s existing <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/decorrelate_lateral_join.rs#L68-L100">lateral join rule</a> handles them.</p>
+    <p>That rule <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/decorrelate.rs#L463-L477">splits the filter at <code>AND</code></a> and looks for outer references in each part. Here the ID test reads <code>s.id</code>. The grade test reads only <code>e.grade</code>. With <code>OR</code>, the whole expression stays one part, and that part needs the student ID.</p>
     <p>These are simple comparisons in an inner join. A <a href="#left-filter">left join</a> can create a row when there’s no match. Moving its test to the wrong place can lose that row.</p>
     <p><a href="https://arxiv.org/pdf/2412.04294#page=8">Neumann’s selection rule, Lemma 4.8</a> · <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=9">Simple unnesting in the 2025 paper</a></p>
   </details>
@@ -1091,7 +1098,7 @@ ORDER BY s.name, e.course;</code></pre>
     </ol>
     <p>On the way back up, replace the outside ID in the filter with the new column. Carry that column into the grouping operation. You’ve reached <a href="#minimum-4">step 4</a>.</p>
     <p>In <a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=15">Neumann’s 2025 rule for a selection</a> (the paper’s word for a filter), the optimizer also records which columns the comparison proves equal. If existing columns can supply all the needed values safely, it can avoid adding D. That’s the idea behind <a href="#minimum-6">step 6</a>.</p>
-    <p>The draft’s <a href="#lateral-plan">recorded lateral plan</a> uses D. The code <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1564-L1600">checks which parts of the query still use the binding</a>. At the independent input it <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1392-L1401">pairs rows with D</a>. Then it <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1620-L1634">rebuilds the filter</a> using <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1871-L1902">the field that now supplies the ID</a>.</p>
+    <p>The draft’s <a href="#lateral-plan">recorded lateral plan</a> uses D. The code <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1564-L1600">checks which parts of the query still use the binding</a>. At the independent input it <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1392-L1401">pairs rows with D</a>. Then it <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1620-L1634">rebuilds the filter</a> using <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1871-L1902">the field that now supplies the ID</a>.</p>
     <p>Here are the last few lines from that plan. Read them from the scans up. The saved table ending in <code>_3</code> is D. The column ending in <code>_2</code> is what we called <code>d.id</code>.</p>
     <pre class="plan" data-run="19" data-stage="filter" tabindex="0"><code>Filter: e2.sid = __datafusion_binding_2
   Cross Join:
@@ -1220,7 +1227,7 @@ LEFT JOIN marks m ON m.sid = s.id
 GROUP BY s.id, s.name
 ORDER BY s.name;</code></pre>
   </details>
-  <p>A field set to 1 on each real exam counts Ben’s ungraded attempt and skips Cy’s empty side. In general the rewrite needs to preserve <em>whether an aggregate row exists</em> separately from its value. The draft can aggregate real rows, rejoin the requested IDs, and use an <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L534-L622">empty-input calculation</a> only for missing groups.</p>
+  <p>A field set to 1 on each real exam counts Ben’s ungraded attempt and skips Cy’s empty side. In general the rewrite needs to preserve <em>whether an aggregate row exists</em> separately from its value. The draft can aggregate real rows, rejoin the requested IDs, and use an <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier/aggregate.rs#L534-L622">empty-input calculation</a> only for missing groups.</p>
   <details class="aside">
     <summary>When would giving Cy a zero be wrong?</summary>
     <p><code>HAVING</code> filters a group after the aggregate runs. Add <code>HAVING COUNT(*) &gt; 0</code>. Cy’s aggregate first gives 0, then the condition removes its row. A scalar subquery with zero rows yields <code>NULL</code>. Forcing 0 into the final output would reverse that decision.</p>
@@ -1309,7 +1316,7 @@ SELECT s.name, 70 NOT IN (
 FROM students s
 ORDER BY s.name;</code></pre>
     <p>An anti join that merely looks for an equal 70 finds none for Ben and keeps him. A <code>WHERE</code> clause would drop Ben because the result is unknown. A projected answer must preserve the unknown itself.</p>
-    <p>One way to compute membership is to record whether any comparison was true and whether any was unknown. A match settles <code>IN</code> as true. With no match, an unknown comparison gives unknown. With neither, it’s false. <code>NOT</code> flips true and false and leaves unknown alone. The draft uses <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L332-L449">two marks for this kind of decision</a> on one of its paths.</p>
+    <p>One way to compute membership is to record whether any comparison was true and whether any was unknown. A match settles <code>IN</code> as true. With no match, an unknown comparison gives unknown. With neither, it’s false. <code>NOT</code> flips true and false and leaves unknown alone. The draft uses <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L332-L449">two marks for this kind of decision</a> on one of its paths.</p>
   </details>
 </section>
 
@@ -1359,7 +1366,7 @@ ORDER BY s.name;</code></pre>
     <p>The inner question depends only on the student’s ID. If each request also supplied an exam date and asked for the first result after that date, the eligible rows could differ across requests for the same student. We’d partition the eligible matches by the full binding, including the date.</p>
     <p>A window already partitioned by course inside such a subquery needs to keep course too. The hidden binding fields separate different requests. The original partition columns separate groups within one request.</p>
     <p>For <code>OFFSET 2 LIMIT 3</code>, keep positions 3 through 5 <em>within each binding</em>. A reproducible choice among tied rows requires enough ordering columns to settle which row comes first.</p>
-    <p><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=19">Neumann on ordering and limits, §4.4</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier/ordered.rs#L479-L527">DataFusion’s per-binding row numbers</a></p>
+    <p><a href="https://15799.courses.cs.cmu.edu/spring2025/papers/11-unnesting/neumann-btw2025.pdf#page=19">Neumann on ordering and limits, §4.4</a> · <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier/ordered.rs#L479-L527">DataFusion’s per-binding row numbers</a></p>
   </details>
 </section>
 
@@ -1454,7 +1461,7 @@ LEFT SEMI JOIN (
     ON a.sid = e.sid AND a.course = e.course
 ) eligible ON eligible.sid = s.id
 ORDER BY s.name;</code></pre>
-    <p>If the middle test allowed other students’ exams, that substitution could be false. The general algorithm keeps track of which fields can stand in for outside references. The draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation.rs#L130-L211">binding and output maps</a> distinguish fields by where they came from, even when their names or types match.</p>
+    <p>If the middle test allowed other students’ exams, that substitution could be false. The general algorithm keeps track of which fields can stand in for outside references. The draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation.rs#L130-L211">binding and output maps</a> distinguish fields by where they came from, even when their names or types match.</p>
     <p>The recorded nested query carries the parent binding and the course into a second <code>Distinct</code>. The shorter SQL above is another way to express the answer. See the <a href="001_neumann_subquery_correlation.html#code-walkthrough">two semi joins in the refund example</a> for a separate code walkthrough.</p>
   </details>
 </section>
@@ -1486,9 +1493,9 @@ ORDER BY s.name;</code></pre>
   <p>Earlier, row numbers recorded a position in a sorted group. Here their only job is to tell occurrences apart. Their order carries no promise about which exam runs first.</p>
   <details class="aside">
     <summary>Where do real functions and shared results fit?</summary>
-    <p>DataFusion calls <code>abs</code> immutable, <code>now()</code> stable within a query and <code>random()</code> volatile. Stability of a function says nothing about whether an input table can be read again. See <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/expr-common/src/signature.rs#L37-L74">the volatility definitions</a>.</p>
+    <p>DataFusion calls <code>abs</code> immutable, <code>now()</code> stable within a query and <code>random()</code> volatile. Stability of a function says nothing about whether an input table can be read again. See <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/expr-common/src/signature.rs#L37-L74">the volatility definitions</a>.</p>
     <p>Location matters. If a volatile expression already ran in L, the answer path can reuse the <em>value</em> captured for that row. Re-evaluating the expression while reconstructing L might change it.</p>
-    <p>There’s also deliberate sharing. An inner CTE could issue one ticket, save the result and let two readers see that same ticket. Two outer requests still need separate tickets. The draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/core/tests/top_down_decorrelation/sharing.rs#L614-L641">nested ticket test</a> checks four producer calls and equal values for the two readers of each result.</p>
+    <p>There’s also deliberate sharing. An inner CTE could issue one ticket, save the result and let two readers see that same ticket. Two outer requests still need separate tickets. The draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/core/tests/top_down_decorrelation/sharing.rs#L614-L641">nested ticket test</a> checks four producer calls and equal values for the two readers of each result.</p>
     <p>The ticket example assumes a specified call for each requested occurrence. SQL doesn’t in general promise an order of evaluation or that an unused expression will run. For example, an <code>EXISTS</code> test can discard the values in its select list.</p>
   </details>
 </section>
@@ -1534,7 +1541,7 @@ ORDER BY s.name;</code></pre>
     <summary>When does one row settle the answer?</summary>
     <p>For <code>EXISTS</code>, a qualifying row settles true. For an unrestricted scalar, a second row would be an error, so one match alone doesn’t settle success. For <code>MIN</code>, a later row could be smaller. A particular ordering or a proven bound can change how much input is enough.</p>
     <p>A plan that can decide <code>EXISTS</code> early might still read a whole batch or finish building a join input. The SQL result alone doesn’t guarantee that the source will stop after its first matching row.</p>
-    <p>In the draft, a <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/core/tests/top_down_decorrelation/live_inner.rs#L795-L846">supported live-input lookup</a> can finish while the source remains open. The <a href="001_neumann_subquery_correlation.html#comparison-demand">division example</a> shows why evaluating an argument before checking for a candidate can matter too.</p>
+    <p>In the draft, a <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/core/tests/top_down_decorrelation/live_inner.rs#L795-L846">supported live-input lookup</a> can finish while the source remains open. The <a href="001_neumann_subquery_correlation.html#comparison-demand">division example</a> shows why evaluating an argument before checking for a candidate can matter too.</p>
   </details>
 </section>
 
@@ -1567,7 +1574,7 @@ ORDER BY s.name;</code></pre>
     </div>
   </div>
   <p>An input is <strong>bounded</strong> if it has an end. It’s <strong>repeatable</strong> here if another evaluation can safely supply the same required rows and values. A finite, single-use reader is bounded. It may be impossible to reopen.</p>
-  <p>The draft accepts ordinary Parquet and Arrow IPC listings for collecting bindings. A streaming file format can still have a last batch. The relevant question is whether this part of the execution can finish. See the draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/core/tests/top_down_decorrelation/providers.rs#L853-L957">file tests</a> and <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/core/tests/top_down_decorrelation/providers.rs#L1639-L1698">finite and live inputs</a>.</p>
+  <p>The draft accepts ordinary Parquet and Arrow IPC listings for collecting bindings. A streaming file format can still have a last batch. The relevant question is whether this part of the execution can finish. See the draft’s <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/core/tests/top_down_decorrelation/providers.rs#L853-L957">file tests</a> and <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/core/tests/top_down_decorrelation/providers.rs#L1639-L1698">finite and live inputs</a>.</p>
   <h3>What exactly is shared?</h3>
   <p>A <strong>materialized common table expression</strong> (CTE) saves the output of a named computation for its readers. In the draft’s general domain plan, one saved result can hold L. A second can hold D. They have different readers and different contents.</p>
   <ol class="walk">
@@ -1578,7 +1585,7 @@ ORDER BY s.name;</code></pre>
   <p>Trace the final answer back to its inputs. You reach L by two paths, one direct and one through D. The paths meet, and neither loops back on itself. The result is a <strong>directed acyclic graph</strong> (DAG). The dotted link records that reuse. The implementation still has to get the rows to both readers.</p>
   <details class="aside">
     <summary>Does “lazy” mean it can yield just the first batch?</summary>
-    <p>In DataFusion’s <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/physical-plan/src/materialized_cte.rs#L5-L31">materialized CTE executor</a>, the first reader starts the producer. Without a request it can stay idle. Once started, the body finishes before any reader gets its first row.</p>
+    <p>In DataFusion’s <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/physical-plan/src/materialized_cte.rs#L5-L31">materialized CTE executor</a>, the first reader starts the producer. Without a request it can stay idle. Once started, the body finishes before any reader gets its first row.</p>
     <p>Waiting solves a scheduling problem. Suppose the join is busy building one input. A producer sending to two small queues fills the other queue, whose reader won’t run until the build finishes. The producer can’t finish the build because it’s blocked on that full queue.</p>
     <p>Saving batches independently of the readers avoids that cycle. Under memory pressure the executor can move data to disk. It can still report a resource error. And if the final batch raises an error, materializing the whole input exposes it even when a prefix would have answered the question.</p>
     <p>An incremental design could let a reader advance a shared producer just far enough. It would still need to track lagging readers, retain what they might ask for and decide how to handle cancellation and errors. That’s a separate execution design.</p>
@@ -1598,7 +1605,7 @@ ORDER BY s.name;</code></pre>
 <section class="chapter" id="evidence">
   <div class="counter">14 <span>/</span> Two DataFusion plans</div>
   <h2>What did DataFusion actually do?</h2>
-  <p>The drawings showed one way to find each student’s minimum. Which steps did DataFusion choose? We ran both versions of the query on <a href="https://github.com/apache/datafusion/pull/28313">draft PR #28313</a> at <a href="https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56">050179fd8</a> with top-down decorrelation on.</p>
+  <p>The drawings showed one way to find each student’s minimum. Which steps did DataFusion choose? We ran both versions of the query on <a href="https://github.com/apache/datafusion/pull/28313">draft PR #28313</a> at <a href="https://github.com/corasaurus-hex/datafusion/tree/2d65b85deb6a44779600d046fc88e52e52a0fc2b">2d65b85de</a> with top-down decorrelation on.</p>
   <p>Both returned <strong>Ada · Art 70, Ada · Bio 70 and Ben · Art 80</strong>. The plans differ.</p>
   <p>The <strong>logical plan</strong> describes the operations. The <strong>physical plan</strong> names the operators that do the work. We recorded both with the same WebAssembly build you can run here.</p>
   <details class="aside lab-invite" hidden>
@@ -1612,13 +1619,18 @@ ORDER BY s.name;</code></pre>
       <h3>Scalar in WHERE</h3>
       <p>The grade comparison asks for a value. The draft keeps a dependent scalar at that comparison.</p>
       <p class="trace"><b>What to look for</b><code>ScalarCapture: slot=0</code> carries the current ID into the inner query.</p>
+      <p class="lab-invite" hidden><a href="#try-14-sql">See the scalar in generated SQL</a></p>
     </section>
     <section>
       <h3>Minimum in LATERAL</h3>
       <p>The join supplies a one-row table with the minimum. The draft builds distinct IDs and joins the answers back.</p>
       <p class="trace"><b>What to look for</b><code>MaterializedCte</code> saves L, then a second one saves D.</p>
+      <p class="lab-invite" hidden><a href="#try-19-sql">Find L and D in generated SQL</a></p>
     </section>
   </div>
+  <p>Start <a href="#try-19-sql-1">before optimization</a>. The minimum inside <code>LATERAL</code> needs <code>s.id</code>. Step forward once to <a href="#try-19-sql-2">the top-down rewrite</a>. Look for the two names after <code>WITH</code>.</p>
+  <p><code>__cte_1</code> holds L, all four candidates. The second query reads just their student IDs. <code>SELECT DISTINCT</code> turns three copies of 1 into one. Ben’s 2 stays. That second result, <code>__cte_2</code>, is D.</p>
+  <p>By <a href="#try-19-sql-4">step four</a>, the optimizer has replaced <code>DISTINCT</code> with <code>GROUP BY</code>. Both give us one row per ID. <code>AS MATERIALIZED</code> does a separate job. It saves each result for reuse.</p>
   <p>Why can we change the spelling? The inner <code>MIN</code> has no <code>GROUP BY</code> or <code>HAVING</code>. It produces exactly one row per request. A lateral join with that one-row result can supply the same value to the comparison. A scalar that can return two rows would make this substitution unsafe.</p>
   <div class="experiment choice capture" data-label="Inspect a recorded run">
     <div data-option="Scalar in WHERE">
@@ -1749,8 +1761,8 @@ ORDER BY s.name, e.course;</code></pre>
   </div>
   <details class="aside">
     <summary>Why can equivalent SQL take different paths?</summary>
-    <p>The analyzer, which checks the meaning of the query before ordinary optimization, sees a scalar expression inside a filter in one case and a table input in the other. The draft checks <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L150-L179">different conditions for each use</a>. Its <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L987-L1025">filter handling</a> doesn’t treat an arbitrary scalar comparison as a lateral input.</p>
-    <p>When the general rewrite doesn’t take a scalar, <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L214-L230">the expression rewrite</a> can still leave certain cases for existing join rules. It can also preserve the dependency for on-demand execution. The first recording shows this last outcome for these tables.</p>
+    <p>The analyzer, which checks the meaning of the query before ordinary optimization, sees a scalar expression inside a filter in one case and a table input in the other. The draft checks <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L150-L179">different conditions for each use</a>. Its <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L987-L1025">filter handling</a> doesn’t treat an arbitrary scalar comparison as a lateral input.</p>
+    <p>When the general rewrite doesn’t take a scalar, <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/demand.rs#L214-L230">the expression rewrite</a> can still leave certain cases for existing join rules. It can also preserve the dependency for on-demand execution. The first recording shows this last outcome for these tables.</p>
     <p>Different inputs, a different revision or a different expression around the lookup can lead to another plan. These runs establish neither a universal rule about <code>WHERE</code> nor a performance recommendation to rewrite queries by hand.</p>
   </details>
   <p><a href="#setup">Set up the tables</a> · <a href="002_how_decorrelation_works/examples.sql">Read the SQL file</a> · <a href="002_how_decorrelation_works/runs.txt">Check the results and plans</a></p>
@@ -1766,10 +1778,10 @@ ORDER BY s.name, e.course;</code></pre>
   <h3>How the DataFusion draft uses those pieces</h3>
   <p>The orange dependent join in the drawing describes who supplies a value to whom. The draft records that information in an index alongside the plan. It doesn’t add a public <code>LogicalPlan::DependentJoin</code> variant.</p>
   <ul class="sources">
-    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation.rs#L87-L123"><code>TopDownDecorrelation</code></a> builds a binding index, rewrites the plan and checks which output fields survived. The <a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation.rs#L292-L332">index</a> links where a value is used to the dependency that supplies it.</li>
-    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L72-L172"><code>dependent_inputs</code></a> can build the two saved tables. For supported cases that need separate occurrences it numbers the left rows before saving them. Otherwise it can take distinct bindings.</li>
-    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1538-L1601">The top-down traversal</a> checks which references still occur below an operation. Where the subtree is independent, it can attach the needed binding columns. The rewritten filter can then compare ordinary fields.</li>
-    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/050179fd8c7dc167efb8de0be007309b9b9d7d56/datafusion/physical-plan/src/scalar_subquery/demand.rs#L465-L527"><code>ScalarDemandExec</code></a> supports expressions that still need a result for selected rows. Some placements remain unsupported. For example, materializing all bindings from a declared unbounded input would wait for an end that never comes.</li>
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation.rs#L87-L123"><code>TopDownDecorrelation</code></a> builds a binding index, rewrites the plan and checks which output fields survived. The <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation.rs#L292-L332">index</a> links where a value is used to the dependency that supplies it.</li>
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier/consumers.rs#L72-L172"><code>dependent_inputs</code></a> can build the two saved tables. For supported cases that need separate occurrences it numbers the left rows before saving them. Otherwise it can take distinct bindings.</li>
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/optimizer/src/top_down_decorrelation/frontier.rs#L1538-L1601">The top-down traversal</a> checks which references still occur below an operation. Where the subtree is independent, it can attach the needed binding columns. The rewritten filter can then compare ordinary fields.</li>
+    <li><a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/physical-plan/src/scalar_subquery/demand.rs#L465-L527"><code>ScalarDemandExec</code></a> supports expressions that still need a result for selected rows. Some placements remain unsupported. For example, materializing all bindings from a declared unbounded input would wait for an end that never comes.</li>
   </ul>
   <h3>How DuckDB represents the same decisions</h3>
   <p>DuckDB’s <a href="https://github.com/duckdb/duckdb/pull/17294">2025 reorganization</a> separates translating nested subqueries into plan operations from eliminating dependencies across the plan. The links below use one later <a href="https://github.com/duckdb/duckdb/tree/46adb83bcac200f2d102308d008a9d89a049ea9e">DuckDB snapshot</a>.</p>
@@ -1792,6 +1804,23 @@ ORDER BY s.name, e.course;</code></pre>
   <a href="001_neumann_subquery_correlation.html">DataFusion implementation guide</a>
 </footer>
 <dialog id="playground" aria-labelledby="play-title">
+  <template id="reading-notes">
+    <p data-tab="sql" data-examples="1" data-rule="initial_logical_plan">Inside <code>EXISTS</code>, <code>s.id</code> comes from the student outside. Step forward once and follow that ID.</p>
+    <p data-tab="sql" data-examples="1" data-modes="on off" data-rule="decorrelate_predicate_subquery">The comparison moved to <code>ON</code>. The query over exams can now supply its student IDs without reading <code>s.id</code>.</p>
+    <p data-tab="sql" data-examples="1" data-modes="on off" data-rule="extract_equijoin_predicate">DataFusion picked out the two IDs as join keys. Both steps use <code>ON</code> in SQL. Switch to <strong>Logical plan</strong> to see the equality move out of <code>Filter</code>.</p>
+    <p data-tab="sql" data-examples="1" data-modes="on off">The semi join compares the IDs directly. Ada took three exams and appears once. <a data-compare="3">Example 3</a> starts with that join.</p>
+    <p data-tab="sql" data-examples="3" data-modes="on off">The query starts with a semi join. <a data-compare="1">Example 1</a> reaches the same join from <code>EXISTS</code>.</p>
+    <p data-tab="sql" data-examples="1" data-modes="base">The logical plan has a semi join. This older SQL writer spells it <code>EXISTS</code>, even when <a data-compare="3">the input starts with a join</a>. Choose either PR setting to see the join in SQL.</p>
+    <p data-tab="sql" data-examples="3" data-modes="base">This query starts with a semi join. The older SQL writer spells it <code>EXISTS</code>, just as it does for <a data-compare="1">example 1</a>.</p>
+    <p data-tab="physical" data-examples="1 3">The logical plan keeps matching students on the left. Here DataFusion swaps the inputs. <code>RightSemi</code> keeps the students on the right, so Ada’s three matches still produce one row.</p>
+    <p data-tab="sql" data-examples="14" data-modes="on">The grade comparison asks for one student’s minimum at a time. DataFusion keeps that dependency here. <a data-compare="19">Example 19</a> finds the same ties using a saved set of student IDs.</p>
+    <p data-tab="sql" data-examples="19" data-modes="on" data-rule="initial_logical_plan">The minimum in <code>LATERAL</code> depends on <code>s.id</code>. Step forward to see where those IDs come from after the rewrite.</p>
+    <p data-tab="sql" data-examples="19" data-modes="on" data-rule="top_down_decorrelation"><code>__cte_1</code> saves all four candidate rows. In <code>__cte_2</code>, <code>SELECT DISTINCT</code> keeps one copy of each student ID. That’s D.</p>
+    <p data-tab="sql" data-examples="19" data-modes="on" data-rule="replace_distinct_aggregate">Look inside <code>__cte_2</code>. The optimizer replaced <code>SELECT DISTINCT</code> with <code>GROUP BY</code>. D still holds IDs 1 and 2.</p>
+    <p data-tab="sql" data-examples="15 19" data-modes="on"><strong>L is <code>__cte_1</code>.</strong> Its four rows carry IDs 1, 1, 1 and 2. <strong>D is <code>__cte_2</code>.</strong> Its <code>GROUP BY</code> keeps IDs 1 and 2 once each. <code>AS MATERIALIZED</code> saves each result for reuse.</p>
+    <p data-tab="sql" data-examples="14 19" data-modes="off">The inner query finds each student’s lowest grade. The semi join keeps every exam that matches that minimum, including both of Ada’s 70s.</p>
+    <p data-tab="sql" data-examples="14 19" data-modes="base">The plan groups exams by student ID, then uses a semi join to keep grades that match each minimum. The older SQL writer expresses that join as <code>EXISTS</code>.</p>
+  </template>
   <header class="lab-head">
     <h2 id="play-title">Run the SQL</h2>
     <button type="button" id="leave-lab">Back to guide</button>
@@ -1824,10 +1853,7 @@ ORDER BY s.name, e.course;</code></pre>
         <button type="button" data-engine="off">PR - feature off</button>
         <button type="button" data-engine="on">PR - feature on</button>
       </div>
-      <div class="lab-line build-options">
-        <p id="build-info"></p>
-        <label><input id="lab-postgres" type="checkbox"> PostgreSQL syntax</label>
-      </div>
+      <p id="build-info"></p>
       <div class="lab-group views" role="group" aria-label="Inspect the run">
         <button type="button" data-view="rows">Rows</button>
         <button type="button" data-view="logical">Logical plan</button>
@@ -1843,8 +1869,11 @@ ORDER BY s.name, e.course;</code></pre>
     <p>Choose <strong>PR base</strong> to run the upstream revision the draft started from. <strong>PR - feature off</strong> and <strong>PR - feature on</strong> run the same newer build. Only the top-down decorrelation setting changes. Switching versions reruns your SQL.</p>
     <p>On first use, your browser downloads about 9 MiB for each build. A WebAssembly worker runs your SQL locally, with one target partition, a 64 MiB query memory pool and no spilling to disk. The preview stops after 200 rows.</p>
     <p>The <strong>logical plan</strong> shows how the optimizer rewrote the query. Step through the changes to see which rule made each one. The <strong>physical plan</strong> shows the operators that produced the rows.</p>
-    <p>DataFusion’s <strong>unparser</strong> writes SQL for the optimized plan. We ask the same engine to plan that text again. Some plans use internal names or syntax the parser rejects. The <strong>Generated SQL</strong> view shows those errors separately from the output of your query.</p>
-    <p>Try example 19. The generated SQL uses <code>AS MATERIALIZED</code> to save a result for reuse. DataFusion’s default parser rejects that syntax. Check <strong>PostgreSQL syntax</strong> to rerun the query and the planning check with DataFusion’s PostgreSQL dialect. Both runs use DataFusion.</p>
+    <p>DataFusion’s SQL writer, the <strong>unparser</strong>, takes the logical plan at the selected step and writes a query for it. You can see <a href="#try-1-sql-1">the original <code>EXISTS</code></a> become <a href="#try-1-sql-2">a <code>LEFT SEMI JOIN</code></a>.</p>
+    <p>DataFusion can read either spelling. By default it writes <code>EXISTS</code> so databases without semi join syntax can read the query too. Switching SQL dialects leaves that choice in place. Both PR settings use <a href="https://github.com/corasaurus-hex/datafusion/blob/2d65b85deb6a44779600d046fc88e52e52a0fc2b/datafusion/sql/src/unparser/mod.rs#L146-L172"><code>with_explicit_joins(true)</code></a> to keep the join visible. The PR base predates that option.</p>
+    <p>Some operations need a different spelling in SQL. A mark join can produce a Boolean column through <code>EXISTS</code>. A null-aware anti join may need <code>NOT IN</code> so a comparison with <code>NULL</code> can still yield unknown.</p>
+    <p>The <strong>Rows</strong> tab shows what your query returned. We separately check whether DataFusion can plan the generated text. Choose <strong>Edit the generated SQL</strong> and run it to compare the rows.</p>
+    <p>In <a href="#try-19-sql">example 19</a>, two common table expressions (CTEs) save results that the query reads more than once. The editor accepts <code>AS MATERIALIZED</code> automatically.</p>
     <p><a href="https://github.com/corasaurus-hex/pr-explainers/tree/main/apache/datafusion/002_how_decorrelation_works/engine">Browser build source</a> · <a href="002_how_decorrelation_works/engine/notices.txt">Licenses and notices</a></p>
   </details>
 </dialog>

@@ -24,12 +24,12 @@ async function loadEngine(name, build) {
   return bindings;
 }
 
-self.onmessage = async ({data: {name, build, topDown, sql, dialect = 'Generic'}}) => {
+self.onmessage = async ({data: {name, build, topDown, sql}}) => {
   try {
     engine ??= await loadEngine(name, build);
     postMessage({phase: 'Planning and running…', running: true});
-    const result = JSON.parse(engine.run(sql, topDown, dialect));
-    if (result.revision !== build.revision || result.topDown !== topDown || result.dialect !== dialect) {
+    const result = JSON.parse(engine.run(sql, topDown));
+    if (result.revision !== build.revision || result.topDown !== topDown) {
       throw new Error('The loaded build or setting does not match the selection. Reload the guide.');
     }
     postMessage({result});

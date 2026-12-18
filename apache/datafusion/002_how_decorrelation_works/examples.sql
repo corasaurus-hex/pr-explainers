@@ -1,4 +1,4 @@
--- DataFusion draft 050179fd8 · How a subquery becomes a join
+-- DataFusion draft 2d65b85de · How a subquery becomes a join
 -- Run once in a fresh session. The last query intentionally raises an error.
 
 SET datafusion.optimizer.enable_top_down_decorrelation = true;

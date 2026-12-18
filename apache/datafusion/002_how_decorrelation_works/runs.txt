@@ -1,7 +1,7 @@
-DataFusion draft 050179fd8 · How a subquery becomes a join
+DataFusion draft 2d65b85de · How a subquery becomes a join
 
 DataFusion 57.0.0-dev · WebAssembly · one target partition
-Revision 050179fd8c7dc167efb8de0be007309b9b9d7d56
+Revision 2d65b85deb6a44779600d046fc88e52e52a0fc2b
 
 Each example starts with the same two tables. Cells are text. NULL means a SQL null.
 The SQL file includes deliberate counterexamples and one expected scalar error.

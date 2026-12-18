@@ -14,6 +14,7 @@ import json
 import re
 import textwrap
 import threading
+from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -59,7 +60,51 @@ def check_editor(page):
     if abs(run.bounding_box()["y"] - top) > 1:
         raise ValueError("Running a query moved the editor")
 
+    page.locator('[data-view="sql"]').click()
+    facts = page.locator("#lab-results .sql-facts")
+    output = page.locator("#lab-results .stage-output > pre").first
+    steps = page.get_by_label("Logical plan stage")
+    if (
+        "LeftSemi" not in facts.inner_text()
+        or "LEFT SEMI JOIN" not in output.inner_text()
+        or "\n  ON s.id =" not in output.inner_text()
+        or "EXISTS" in output.inner_text()
+        or "EXISTS" not in page.locator(".default-sql pre").text_content()
+    ):
+        raise ValueError("Expected a semi join and the default spelling for comparison")
+    steps.select_option(index=0)
+    if "EXISTS" not in output.inner_text() or not page.url.endswith("#try-1-sql-1"):
+        raise ValueError("Lost the original correlated SQL")
+    page.locator('[data-view="logical"]').click()
+    if "outer_ref(s.id)" not in output.inner_text():
+        raise ValueError("Expected the same step in the logical plan")
+    page.get_by_role("button", name="Next plan").click()
+    if "LeftSemi Join" not in output.inner_text():
+        raise ValueError("Expected the predicate rule to produce a semi join")
+    page.locator('[data-view="sql"]').click()
+    if "LEFT SEMI JOIN" not in output.inner_text() or not page.url.endswith(
+        "#try-1-sql-2"
+    ):
+        raise ValueError("Generated SQL and logical plan steps disagree")
+    if not re.search(r"^ +ON .*s\.id", output.inner_text(), flags=re.MULTILINE):
+        raise ValueError("The comparison moved off screen after the derived table")
+    for mode in ("off", "base", "on"):
+        page.locator(f'[data-engine="{mode}"]').click()
+        output.wait_for()
+        spelling = "EXISTS" if mode == "base" else "LEFT SEMI JOIN"
+        if steps.input_value() != "1" or spelling not in output.inner_text():
+            raise ValueError(f"Lost the predicate rewrite when switching to {mode}")
+    steps.select_option(index=steps.locator("option").count() - 1)
+    page.locator('#lab-results a[href="#try-3-sql"]').click()
+    page.locator('#lab-results a[href="#try-1-sql"]').wait_for()
     editor = page.locator("#lab-sql")
+    if (
+        "LEFT SEMI JOIN" not in editor.input_value()
+        or "LeftSemi" not in facts.inner_text()
+        or "LEFT SEMI JOIN" not in output.inner_text()
+    ):
+        raise ValueError("An explicit semi join should demonstrate the same rendering")
+    page.locator('[data-view="rows"]').click()
     editor.fill("SELECT NULL AS n, '' AS blank, 'NULL' AS s, 9007199254740993 AS exact")
     for mode in ("base", "off", "on"):
         page.locator(f'[data-engine="{mode}"]').click()
@@ -69,6 +114,7 @@ def check_editor(page):
             raise ValueError(f"Preview changed in {mode}: {cells}")
 
     page.locator("#lab-example").select_option("46")
+    rows.wait_for()
     page.locator('[data-engine="base"]').click()
     page.locator('[data-view="logical"]').click()
     page.locator("#lab-results .lab-warning").wait_for()
@@ -81,16 +127,27 @@ def check_editor(page):
         raise ValueError("Expected the plan and analyzer error to be separate")
 
     page.locator('[data-engine="on"]').click()
+    output.wait_for()
+    if page.locator("#lab-results .lab-warning").count():
+        raise ValueError("The base analyzer error survived switching back to the PR")
     page.locator("#lab-example").select_option("19")
     page.locator('[data-view="sql"]').click()
-    page.locator("#lab-postgres").check()
     page.locator(".use-sql").wait_for()
-    output = page.locator("#lab-results pre")
+    for index, rule, phrase in (
+        (0, "initial_logical_plan", "LATERAL"),
+        (1, "top_down_decorrelation", "SELECT DISTINCT"),
+        (3, "replace_distinct_aggregate", "GROUP BY"),
+    ):
+        steps.select_option(index=index)
+        note = page.locator(f'#lab-results [data-rule="{rule}"]')
+        if not note.is_visible() or phrase not in output.inner_text():
+            raise ValueError(f"Check the domain explanation for {rule}")
+    steps.select_option(index=steps.locator("option").count() - 1)
     if not output.evaluate("el => el.scrollWidth > el.clientWidth"):
         raise ValueError("Long generated SQL lines should scroll on mobile")
     generated = output.text_content()
     page.locator(".use-sql").click()
-    if "AS MATERIALIZED (\n" not in generated or editor.input_value() != generated:
+    if generated.count("AS MATERIALIZED (\n") != 2 or editor.input_value() != generated:
         raise ValueError("Expected the formatted CTE in both the output and the editor")
     run.tap()
     rows.wait_for()
@@ -100,6 +157,80 @@ def check_editor(page):
         "Ben\tArt\t80",
     ]:
         raise ValueError("Generated SQL lost one of the tied grades")
+
+    # Keep both definitions as emitted and change only the final SELECT.
+    definitions, _ = generated.split("\nSELECT\n", 1)
+    for cte, key, expected in (
+        ("__cte_1", "c0", ["1", "1", "1", "2"]),
+        ("__cte_2", "c4", ["1", "2"]),
+    ):
+        editor.fill(f"{definitions}\nSELECT {key} FROM {cte} ORDER BY {key}")
+        run.tap()
+        rows.wait_for()
+        if rows.locator("td").all_text_contents() != expected:
+            raise ValueError(f"The guide's reading of {cte} no longer matches its rows")
+    page.locator('[data-view="sql"]').click()
+    if page.locator("#lab-results [data-examples]").count():
+        raise ValueError("An edited query still has the original example's explanation")
+
+    value = "keep LEFT JOIN exams ON one line"
+    editor.fill(f"SELECT '{value}' AS note")
+    run.tap()
+    page.locator(".use-sql").wait_for()
+    if value not in output.text_content():
+        raise ValueError("Formatting a join condition changed a quoted string")
+
+
+def execute(page, queries):
+    return page.evaluate(
+        """async ({directory, queries}) => {
+          const {draft} = await (await fetch(directory + '/engine/builds.json')).json();
+          const worker = new Worker(directory + '/worker.js', {type: 'module'});
+          const answers = [];
+          for (const sql of queries) {
+            answers.push(await new Promise((resolve, reject) => {
+              const timer = setTimeout(() => reject(Error('Query timed out')), 30000);
+              worker.onmessage = ({data}) => {
+                if (data.phase) return;
+                clearTimeout(timer);
+                if (data.failed) reject(Error(data.failed));
+                else resolve(data.result);
+              };
+              worker.onerror = event => reject(Error(event.message));
+              worker.postMessage({name: 'draft', build: draft, topDown: true, sql});
+            }));
+          }
+          worker.terminate();
+          return answers;
+        }""",
+        {"directory": GUIDE.name, "queries": queries},
+    )
+
+
+def check_generated_queries(page, answers):
+    steps = {}
+    for i, answer in enumerate(answers, 1):
+        for stage in answer["stages"]:
+            if error := stage.get("sqlError") or stage.get("replanError"):
+                raise ValueError(f"Example {i}, {stage['rule']} — {error}")
+            steps.setdefault(stage["sql"], []).append((i, stage["rule"]))
+            if portable := stage.get("portableSql"):
+                steps.setdefault(portable, []).append(
+                    (i, stage["rule"] + " (default SQL)")
+                )
+
+    for sql, actual in zip(steps, execute(page, list(steps)), strict=True):
+        for i, rule in steps[sql]:
+            original = answers[i - 1]
+            for key in ("error", "columns", "types", "truncated"):
+                if original.get(key) != actual.get(key):
+                    raise ValueError(f"Example {i}, {rule} changed {key}\n{sql}")
+            if Counter(map(tuple, original.get("rows", []))) != Counter(
+                map(tuple, actual.get("rows", []))
+            ):
+                raise ValueError(f"Example {i}, {rule} changed the rows\n{sql}")
+    count = sum(len(answer["stages"]) for answer in answers)
+    print(f"Replayed {len(steps)} distinct queries from {count} plan steps")
 
 
 def run(queries):
@@ -113,29 +244,8 @@ def run(queries):
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
         page.goto(f"http://127.0.0.1:{server.server_port}/{PAGE.name}")
-        answers = page.evaluate(
-            """async ({directory, queries}) => {
-              const {draft} = await (await fetch(directory + '/engine/builds.json')).json();
-              const worker = new Worker(directory + '/worker.js', {type: 'module'});
-              const answers = [];
-              for (const sql of queries) {
-                answers.push(await new Promise((resolve, reject) => {
-                  const timer = setTimeout(() => reject(Error('Query timed out')), 30000);
-                  worker.onmessage = ({data}) => {
-                    if (data.phase) return;
-                    clearTimeout(timer);
-                    if (data.failed) reject(Error(data.failed));
-                    else resolve(data.result);
-                  };
-                  worker.onerror = event => reject(Error(event.message));
-                  worker.postMessage({name: 'draft', build: draft, topDown: true, sql});
-                }));
-              }
-              worker.terminate();
-              return answers;
-            }""",
-            {"directory": GUIDE.name, "queries": queries},
-        )
+        answers = execute(page, queries)
+        check_generated_queries(page, answers)
         check_editor(page)
         browser.close()
         server.shutdown()
@@ -177,7 +287,7 @@ def main():
             continue
         selected.append(title)
         # EXPLAIN can report one rule several times. The examples discuss its first change.
-        stages = dict(reversed(answer["stages"]))
+        stages = {step["rule"]: step["plan"] for step in reversed(answer["stages"])}
         stages[LOGICAL] = answer["optimized"]
         stages[PHYSICAL] = answer["physical"]
         for stage in PLANS[number]:

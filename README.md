@@ -15,19 +15,31 @@ For a local preview, run `python3 -m http.server 8000 --bind 127.0.0.1` at the r
 [Try the first query](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-1) or [inspect the tied grades](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-14). Choose any of the 47 examples, edit its SQL and run it again. Switching builds reruns the text in the editor.
 
 - **PR base** runs [Apache DataFusion 5a5cc80d8](https://github.com/apache/datafusion/tree/5a5cc80d80bdf52047da8c3224df406440a90377), the upstream commit where the draft and main diverged.
-- **PR - feature off** and **PR - feature on** run [the same draft revision](https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56). Only `datafusion.optimizer.enable_top_down_decorrelation` changes.
+- **PR - feature off** and **PR - feature on** run [the same draft revision](https://github.com/corasaurus-hex/datafusion/tree/2d65b85deb6a44779600d046fc88e52e52a0fc2b). Only `datafusion.optimizer.enable_top_down_decorrelation` changes.
 
-Each build downloads on first use. Queries run in a Web Worker with an in-memory copy of the example tables. The editor accepts one read-only statement at a time. Edits stay in the tab. A link shares the starting example, build, optimizer setting and SQL dialect.
+Each build downloads on first use. Queries run in a Web Worker with an in-memory copy of the example tables. The editor accepts one read-only statement at a time. Edits stay in the tab. A link shares the starting example, build, optimizer setting, output view and selected step.
 
-[The Rust wrapper](apache/datafusion/002_how_decorrelation_works/engine/engine.rs) uses DataFusion’s verbose explain path to capture changes to the logical plan. It executes the optimized plan and displays up to 200 rows. On a phone, **Run query** keeps your place in the editor. Choose **View results** to move to the output.
+[The Rust wrapper](apache/datafusion/002_how_decorrelation_works/engine/engine.rs) observes the analyzer and optimizer rules that DataFusion uses for these in-memory tables. Each time the plan text changes, it gives the logical plan to DataFusion’s SQL writer, the unparser. It executes the final plan and displays up to 200 rows. On a phone, **Run query** keeps your place in the editor. Choose **View results** to move to the output.
 
-DataFusion also turns the optimized plan back into SQL. The viewer keeps the formatter’s line breaks and indentation only if DataFusion reads the same tokens. It asks DataFusion to plan the exact text shown under **Generated SQL**. A successful planning check alone cannot establish that two queries return the same rows.
+**Where does the subquery go?** Start [before optimization](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-1-sql-1) and tap **→** once. The comparison inside `EXISTS` moves to [the join’s `ON` clause](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-1-sql-2). Switch to [the logical plan for the same step](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-1-logical-2) to see the `LeftSemi` operator. Step forward again to see which fields survive in [the final query](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-1-sql).
 
-Try [example 19](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-19). Open **Generated SQL** and look for `AS MATERIALIZED`. The original query finds three rows. DataFusion’s default parser rejects the SQL it wrote for that plan. Turn on **PostgreSQL syntax** and choose **Edit the generated SQL**. Run it to check that both of Ada’s exams still appear.
+Both PR settings use the same Rust call for each step.
+
+```rust
+let statement = Unparser::default()
+    .with_explicit_joins(true)
+    .plan_to_sql(&plan)?;
+```
+
+The default writer and the PR base use subqueries for semi and anti joins. The explicit option preserves ordinary semi and anti joins in SQL. A mark join needs to return a value. A null-aware anti join needs SQL’s three-valued logic. Those plans can still use `EXISTS`, `IN` or `NOT IN` in the generated text.
+
+**Where is the domain D?** In [example 19 with the feature on](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-19-sql), `__cte_1` holds the four candidates. The second common table expression, `__cte_2`, holds D. Its `GROUP BY` reduces four student IDs to two distinct values. Choose **Edit the generated SQL**, then **Run query**. Both of Ada’s tied grades and Ben’s grade should survive.
+
+The wrapper checks the formatter’s output against DataFusion’s tokenizer and asks DataFusion to plan the displayed text. The editor and that check use the same parser. If the default parser rejects the syntax, the wrapper accepts DataFusion’s PostgreSQL parser output only when it contains an actual `AS MATERIALIZED` clause. Planning and execution stay in DataFusion. Only running the generated query lets you compare its rows.
 
 ## Reproducing the student examples
 
-Run [the SQL file](apache/datafusion/002_how_decorrelation_works/examples.sql) in a fresh DataFusion session at [050179fd8](https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56). It enables top-down decorrelation and sets one target partition. The queries include deliberate counterexamples. The last query must report a scalar cardinality error.
+Run [the SQL file](apache/datafusion/002_how_decorrelation_works/examples.sql) in a fresh DataFusion session at [2d65b85de](https://github.com/corasaurus-hex/datafusion/tree/2d65b85deb6a44779600d046fc88e52e52a0fc2b). It enables top-down decorrelation and sets one target partition. The queries include deliberate counterexamples. The last query must report a scalar cardinality error.
 
 Compare rows and duplicate counts with [the recorded results](apache/datafusion/002_how_decorrelation_works/runs.txt). To reproduce a plan, prefix its query with `EXPLAIN VERBOSE` after running the setup. The drawings show equivalent transformations. The recordings show the plan stages DataFusion emitted for this input.
 
@@ -42,7 +54,7 @@ uvx --from playwright==1.64.0 playwright install chromium
 uv run "$engine/record.py"
 ```
 
-The last command runs all 47 examples in Chromium using the draft with top-down decorrelation enabled. It checks the recorded answers and seven plan excerpts in the page. It also switches builds in the editor and runs the generated SQL for example 19.
+The last command runs all 47 examples in Chromium using the draft with top-down decorrelation enabled. It checks the recorded answers and seven plan excerpts, then replays every distinct SQL statement shown at any step, including the default unparser’s version wherever it differs. It compares column names, types, rows with duplicate counts and the expected cardinality error. It also switches builds in the editor and reads the two materialized results from example 19.
 
 To refresh the recordings after changing a revision, run `record.py --write` and inspect the diff. Keep the links in the guide and SQL file pinned to that revision.
 
