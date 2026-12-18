@@ -12,12 +12,50 @@ use datafusion::execution::{
 use datafusion::logical_expr::{LogicalPlan, LogicalPlanBuilder};
 use datafusion::physical_plan::{displayable, execute_stream};
 use datafusion::prelude::{SessionConfig, SessionContext};
+use datafusion::sql::sqlparser::dialect::dialect_from_str;
+use datafusion::sql::sqlparser::tokenizer::{Token, Tokenizer};
 use datafusion::sql::unparser::plan_to_sql;
 use futures::TryStreamExt;
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
 const PREVIEW: usize = 200;
+
+fn format_sql(sql: String, dialect: &str) -> String {
+    let options = sqlformat::FormatOptions {
+        joins_as_top_level: true,
+        max_inline_block: 36,
+        max_inline_arguments: Some(60),
+        max_inline_top_level: Some(60),
+        dialect: if dialect == "PostgreSQL" {
+            sqlformat::Dialect::PostgreSql
+        } else {
+            sqlformat::Dialect::Generic
+        },
+        ..Default::default()
+    };
+    let formatted = sqlformat::format(&sql, &sqlformat::QueryParams::None, &options);
+    // The formatter has its own lexer. Only accept whitespace changes as seen
+    // by DataFusion, even when the original statement cannot be planned again.
+    let Some(parser) = dialect_from_str(dialect) else {
+        return sql;
+    };
+    let tokens = |text: &str| {
+        Tokenizer::new(parser.as_ref(), text)
+            .tokenize()
+            .map(|tokens| {
+                tokens
+                    .into_iter()
+                    .filter(|t| !matches!(t, Token::Whitespace(_)))
+            })
+    };
+    if let (Ok(before), Ok(after)) = (tokens(&sql), tokens(&formatted))
+        && before.eq(after)
+    {
+        return formatted;
+    }
+    sql
+}
 
 // The worker owns this runtime. Terminating it can cancel even a synchronous plan.
 #[wasm_bindgen]
@@ -115,7 +153,7 @@ async fn query(sql: &str, top_down: Option<bool>, dialect: &str, output: &mut Va
         Ok(statement) => {
             // A SQL rendering may reference an internal alias or use syntax
             // the selected parser rejects. Keep that separate from execution.
-            let generated = statement.to_string();
+            let generated = format_sql(statement.to_string(), dialect);
             let check = async {
                 let plan = state.create_logical_plan(&generated).await?;
                 options.verify_plan(&plan)?;

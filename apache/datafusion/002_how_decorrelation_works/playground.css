@@ -31,6 +31,7 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
 
 #playground {
   --edge: clamp(1rem, 2.7vw, 2rem);
+  --header-space: 5rem;
   width: min(76rem, 96vw);
   height: min(54rem, 94dvh);
   max-width: 100%;
@@ -42,7 +43,7 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
   font: 1rem/1.52 var(--sans);
   overflow: auto;
   overscroll-behavior: contain;
-  scroll-padding-top: 5rem;
+  scroll-padding-top: var(--header-space);
 }
 .lab-head, .lab-line {
   display: flex;
@@ -108,7 +109,6 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
   resize: vertical;
   padding: 1rem;
   font: .96rem/1.5 var(--mono);
-  overflow-wrap: anywhere;
   border: 0;
   border-radius: .55rem;
   background: var(--ink);
@@ -120,8 +120,9 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
 #playground #lab-run { padding-inline: 1.22rem; background: var(--green); color: white; }
 #playground #lab-run:hover:enabled { background: #0a4036; }
 #playground #lab-stop { margin-left: auto; color: var(--rust); text-decoration: underline; }
+#lab-show { display: none; }
 .lab-group { display: grid; gap: .24rem; }
-.engines { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .24rem; border-radius: .5rem; background: #e2ebe7; }
+.engines { grid-template-columns: .65fr 1.2fr 1.15fr; padding: .24rem; border-radius: .5rem; background: #e2ebe7; }
 .views { grid-template-columns: repeat(4, auto); border-bottom: 1px solid var(--line); padding-block: .34rem; }
 #playground [aria-pressed="true"], #playground [aria-pressed="true"]:hover:enabled { color: white; background: var(--ink); }
 #playground .views [aria-pressed="true"], #playground .views [aria-pressed="true"]:hover:enabled { color: white; background: var(--green); }
@@ -135,10 +136,7 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
 #lab-results pre {
   margin-bottom: .6rem;
   max-height: 47dvh;
-  overflow: auto;
   padding: .95rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   font: .88rem/1.52 var(--mono);
 }
 .row-scroll { max-height: 49dvh; overflow: auto; }
@@ -155,7 +153,7 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
   .views { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 52rem) {
-  #playground { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+  #playground { --header-space: 4.25rem; width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
   .lab-head { padding-block: .4rem; }
   #play-title { font-size: 1.55rem; }
   .lab-main { grid-template-columns: minmax(0,1fr); padding-block: .9rem; gap: 1rem; }
@@ -166,7 +164,9 @@ pre.runnable { margin-bottom: 0; border-radius: .62rem .62rem 0 0; }
   .lab-keys { display: none; }
   .lab-notes { padding-bottom: max(.65rem, env(safe-area-inset-bottom)); }
   #lab-results pre, .row-scroll { max-height: 64dvh; }
-  #lab-results[aria-busy="true"] { min-height: 55dvh; }
+  #lab-show { display: block; margin-left: auto; }
+  /* A shorter answer must not pull the controls up or down under a tap. */
+  .lab-output { min-height: calc(100dvh - var(--header-space)); }
   .lab-steps select { grid-row: 1; grid-column: 1 / -1; }
   .lab-steps { grid-template-columns: 1fr 1fr; }
 }

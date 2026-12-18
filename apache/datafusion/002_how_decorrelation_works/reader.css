@@ -79,9 +79,9 @@ h4 { font-size: 1.1rem; line-height: 1.3; }
 .story :where(li, p, summary, h4, h3, h2, a, td, th, button) { overflow-wrap: anywhere; }
 code { font: .88em/1.48 var(--mono); }
 :where(p,li,h2,h3,h4,summary,td,th) code { background: #e7eeeb; color: #153e40; border-radius: .24rem; padding-block: .1em; box-shadow: .12em 0 #e7eeeb, -.12em 0 #e7eeeb; }
-pre { background: var(--ink); color: #f5f8fd; border-radius: .62rem; padding: 1.1rem 1.26rem; font: .93rem/1.55 var(--mono); tab-size: 2; max-width: 100%; overflow: auto; }
+pre, textarea { white-space: pre; overflow-wrap: normal; overflow: auto; overscroll-behavior-inline: contain; }
+pre { background: var(--ink); color: #f5f8fd; border-radius: .62rem; padding: 1.1rem 1.26rem; font: .93rem/1.55 var(--mono); tab-size: 2; max-width: 100%; }
 pre code { font: inherit; }
-.sql { white-space: pre-wrap; overflow-wrap: anywhere; }
 .sql .kw { color: #cdf892; font-weight: 650; }
 .sql .value { color: #ffcd9d; }
 .sql .outer { color: #a9e7fa; }
@@ -140,7 +140,7 @@ h3 + .switches { margin-top: 1rem; }
 .comparison h3 { font-size: 1.1rem; }
 .comparison section p:first-of-type { margin-bottom: .8rem; }
 .comparison .trace { margin-top: auto; }
-.plan, .drawing pre { max-height: min(60dvh, 30rem); font-size: .83rem; white-space: pre; text-wrap: nowrap; }
+.plan, .drawing pre { max-height: min(60dvh, 30rem); font-size: .83rem; }
 .end { border-top: 1px solid var(--ink); display: flex; flex-wrap: wrap; gap: 1.1rem 2rem; padding-block: 1.75rem 3rem; font-size: .94rem; }
 .end a:first-child { margin-right: auto; }
 

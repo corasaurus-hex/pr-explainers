@@ -15,11 +15,13 @@ For a local preview, run `python3 -m http.server 8000 --bind 127.0.0.1` at the r
 [Try the first query](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-1) or [inspect the tied grades](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-14). Choose any of the 47 examples, edit its SQL and run it again. Switching builds reruns the text in the editor.
 
 - **PR base** runs [Apache DataFusion 5a5cc80d8](https://github.com/apache/datafusion/tree/5a5cc80d80bdf52047da8c3224df406440a90377), the upstream commit where the draft and main diverged.
-- **Draft · off** and **Draft · on** run [the same draft revision](https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56). Only `datafusion.optimizer.enable_top_down_decorrelation` changes.
+- **PR - feature off** and **PR - feature on** run [the same draft revision](https://github.com/corasaurus-hex/datafusion/tree/050179fd8c7dc167efb8de0be007309b9b9d7d56). Only `datafusion.optimizer.enable_top_down_decorrelation` changes.
 
 Each build downloads on first use. Queries run in a Web Worker with an in-memory copy of the example tables. The editor accepts one read-only statement at a time. Edits stay in the tab. A link shares the starting example, build, optimizer setting and SQL dialect.
 
-[The Rust wrapper](apache/datafusion/002_how_decorrelation_works/engine/engine.rs) uses DataFusion’s verbose explain path to capture changes to the logical plan. It executes the optimized plan and displays up to 200 rows. It also asks DataFusion to turn the optimized plan back into SQL and plan that SQL again. A successful planning check alone cannot establish that two queries return the same rows.
+[The Rust wrapper](apache/datafusion/002_how_decorrelation_works/engine/engine.rs) uses DataFusion’s verbose explain path to capture changes to the logical plan. It executes the optimized plan and displays up to 200 rows. On a phone, **Run query** keeps your place in the editor. Choose **View results** to move to the output.
+
+DataFusion also turns the optimized plan back into SQL. The viewer keeps the formatter’s line breaks and indentation only if DataFusion reads the same tokens. It asks DataFusion to plan the exact text shown under **Generated SQL**. A successful planning check alone cannot establish that two queries return the same rows.
 
 Try [example 19](https://corasaurus-hex.github.io/pr-explainers/apache/datafusion/002_how_decorrelation_works.html#try-19). Open **Generated SQL** and look for `AS MATERIALIZED`. The original query finds three rows. DataFusion’s default parser rejects the SQL it wrote for that plan. Turn on **PostgreSQL syntax** and choose **Edit the generated SQL**. Run it to check that both of Ada’s exams still appear.
 

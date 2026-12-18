@@ -127,7 +127,7 @@ function showSQL() {
     use.onclick = () => {
       editor.focus();
       editor.setRangeText(answer.sql, 0, editor.value.length, 'start');
-      editor.scrollTop = 0;
+      editor.scrollTo(0, 0);
       edited();
       view = 'rows';
       choose(views, views[0]);
@@ -138,6 +138,7 @@ function showSQL() {
 
 function render() {
   choose(views, views.find(b => b.dataset.view === view));
+  get('lab-show').hidden = !answer;
   results.replaceChildren();
   if (!answer) return;
   if (view === 'rows' && answer.rows) return showRows();
@@ -229,21 +230,8 @@ function edited() {
   get('lab-reset').disabled = !changed;
   get('lab-run').disabled = !editor.value.trim();
   answer = null;
-  results.replaceChildren();
+  render();
   status.textContent = editor.value.trim() ? 'Run the query to see the new result.' : 'Enter a query to run.';
-}
-
-function revealOutput() {
-  if (matchMedia('(max-width: 52rem)').matches) {
-    lab.querySelector('.lab-output').scrollIntoView({block: 'start'});
-  }
-}
-
-function runFromEditor() {
-  if (!editor.value.trim()) return;
-  run();
-  if (matchMedia('(max-width: 52rem)').matches) editor.blur();
-  revealOutput();
 }
 
 function urlFor(i, setting, pg = false) {
@@ -269,7 +257,7 @@ function setMode(setting) {
 function select(i, setting) {
   picker.selectedIndex = active = i;
   editor.value = edits.get(i) ?? examples[i].sql;
-  editor.scrollTop = 0;
+  editor.scrollTo(0, 0);
   get('lab-reset').disabled = !edits.has(i);
   view = 'rows';
   setMode(setting);
@@ -341,16 +329,20 @@ async function init() {
   for (const button of views) button.onclick = () => {
     view = button.dataset.view;
     render();
-    revealOutput();
   };
   editor.oninput = edited;
   editor.onkeydown = event => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      runFromEditor();
+      run();
     }
   };
-  get('lab-run').onclick = runFromEditor;
+  get('lab-run').onclick = run;
+  get('lab-show').onclick = () => {
+    const output = lab.querySelector('.lab-output');
+    output.focus({preventScroll: true});
+    output.scrollIntoView({block: 'start'});
+  };
   get('lab-stop').onclick = () => stop('Stopped. Your query is still in the editor.');
   get('lab-reset').onclick = () => {
     edits.delete(active);

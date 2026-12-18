@@ -50,6 +50,15 @@ class Quiet(SimpleHTTPRequestHandler):
 
 def check_editor(page):
     page.locator(".run-first").click()
+    rows = page.locator("#lab-results tbody")
+    rows.wait_for()
+    run = page.locator("#lab-run")
+    top = run.bounding_box()["y"]
+    run.tap()
+    rows.wait_for()
+    if abs(run.bounding_box()["y"] - top) > 1:
+        raise ValueError("Running a query moved the editor")
+
     editor = page.locator("#lab-sql")
     editor.fill("SELECT NULL AS n, '' AS blank, 'NULL' AS s, 9007199254740993 AS exact")
     for mode in ("base", "off", "on"):
@@ -75,11 +84,16 @@ def check_editor(page):
     page.locator("#lab-example").select_option("19")
     page.locator('[data-view="sql"]').click()
     page.locator("#lab-postgres").check()
+    page.locator(".use-sql").wait_for()
+    output = page.locator("#lab-results pre")
+    if not output.evaluate("el => el.scrollWidth > el.clientWidth"):
+        raise ValueError("Long generated SQL lines should scroll on mobile")
+    generated = output.text_content()
     page.locator(".use-sql").click()
-    if "AS MATERIALIZED" not in editor.input_value():
-        raise ValueError("Expected the SQL for a materialized CTE")
-    page.locator("#lab-run").click()
-    page.locator("#lab-results tbody").wait_for()
+    if "AS MATERIALIZED (\n" not in generated or editor.input_value() != generated:
+        raise ValueError("Expected the formatted CTE in both the output and the editor")
+    run.tap()
+    rows.wait_for()
     if page.locator("#lab-results tbody tr").all_inner_texts() != [
         "Ada\tArt\t70",
         "Ada\tBio\t70",
@@ -97,7 +111,7 @@ def run(queries):
     ):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = p.chromium.launch()
-        page = browser.new_page()
+        page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
         page.goto(f"http://127.0.0.1:{server.server_port}/{PAGE.name}")
         answers = page.evaluate(
             """async ({directory, queries}) => {

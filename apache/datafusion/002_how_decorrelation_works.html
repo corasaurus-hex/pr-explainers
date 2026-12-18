@@ -1516,7 +1516,7 @@ FROM students s
 ORDER BY s.name;</code></pre>
       <div class="chips"><span>Ada · skip</span><span>Ben · Art</span><span>Cy · NULL</span></div>
       <p>Only Ben and Cy request a course. Computing every ID’s scalar up front could reject a query whose selected arms are all valid.</p>
-      <p class="lab-invite" hidden>Choose <strong>Run &amp; edit</strong>, then <strong>Draft · off</strong>. Planning stops because the scalar could return several rows. Switch back to <strong>Draft · on</strong>. DataFusion can wait to check the number of courses until a student reaches <code>ELSE</code>. Ada never does.</p>
+      <p class="lab-invite" hidden>Choose <strong>Run &amp; edit</strong>, then <strong>PR - feature off</strong>. Planning stops because the scalar could return several rows. Switch back to <strong>PR - feature on</strong>. DataFusion can wait to check the number of courses until a student reaches <code>ELSE</code>. Ada never does.</p>
     </div>
     <div data-option="Ask for every student">
       <pre class="sql" data-sql="error"><code>SELECT s.name,
@@ -1604,7 +1604,7 @@ ORDER BY s.name;</code></pre>
   <details class="aside lab-invite" hidden>
     <summary>Compare the plans yourself</summary>
     <p>Choose <strong>Run &amp; edit</strong> under the scalar query below. Open <strong>Logical plan</strong> and choose the step after <code>top_down_decorrelation</code>. Look for <code>ScalarCapture</code>. That’s where the inner plan reads the student ID.</p>
-    <p>Switch to <strong>Draft · off</strong>. You’re running the same code with that one optimizer setting disabled. Check the plan, then check the rows. Did changing the plan change the answer?</p>
+    <p>Switch to <strong>PR - feature off</strong>. You’re running the same code with that one optimizer setting disabled. Check the plan, then check the rows. Did changing the plan change the answer?</p>
     <p><strong>PR base</strong> runs a separate build of <a href="https://github.com/apache/datafusion/tree/5a5cc80d80bdf52047da8c3224df406440a90377">Apache DataFusion 5a5cc80d8</a>, the upstream commit the draft branched from. It has none of the draft’s other changes either.</p>
   </details>
   <div class="comparison">
@@ -1814,14 +1814,15 @@ ORDER BY s.name, e.course;</code></pre>
         <button id="lab-run" type="button">Run query</button>
         <span class="lab-keys">Ctrl / ⌘ + Enter</span>
         <button type="button" id="lab-stop" hidden>Stop</button>
+        <button type="button" id="lab-show" aria-controls="lab-results" hidden>View results ↓</button>
       </div>
       <p id="lab-tip">Run one read-only query. Edits stay in this tab. The link opens the original example.</p>
     </div>
-    <div class="lab-output">
+    <div class="lab-output" tabindex="-1">
       <div role="group" class="lab-group engines" aria-label="Choose a DataFusion build and setting">
         <button type="button" data-engine="base">PR base</button>
-        <button type="button" data-engine="off">Draft · off</button>
-        <button type="button" data-engine="on">Draft · on</button>
+        <button type="button" data-engine="off">PR - feature off</button>
+        <button type="button" data-engine="on">PR - feature on</button>
       </div>
       <div class="lab-line build-options">
         <p id="build-info"></p>
@@ -1839,7 +1840,7 @@ ORDER BY s.name, e.course;</code></pre>
   </div>
   <details class="lab-notes">
     <summary>What runs in this browser?</summary>
-    <p>Choose <strong>PR base</strong> to run the upstream revision the draft started from. <strong>Draft · off</strong> and <strong>Draft · on</strong> run the same newer build. Only the top-down decorrelation setting changes. Switching versions reruns your SQL.</p>
+    <p>Choose <strong>PR base</strong> to run the upstream revision the draft started from. <strong>PR - feature off</strong> and <strong>PR - feature on</strong> run the same newer build. Only the top-down decorrelation setting changes. Switching versions reruns your SQL.</p>
     <p>On first use, your browser downloads about 9 MiB for each build. A WebAssembly worker runs your SQL locally, with one target partition, a 64 MiB query memory pool and no spilling to disk. The preview stops after 200 rows.</p>
     <p>The <strong>logical plan</strong> shows how the optimizer rewrote the query. Step through the changes to see which rule made each one. The <strong>physical plan</strong> shows the operators that produced the rows.</p>
     <p>DataFusion’s <strong>unparser</strong> writes SQL for the optimized plan. We ask the same engine to plan that text again. Some plans use internal names or syntax the parser rejects. The <strong>Generated SQL</strong> view shows those errors separately from the output of your query.</p>

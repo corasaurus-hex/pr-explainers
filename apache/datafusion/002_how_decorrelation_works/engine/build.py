@@ -68,7 +68,11 @@ def build(repo, name, revision, work):
     crate.mkdir()
     for file in ("Cargo.toml", "engine.rs"):
         shutil.copy(HERE / file, crate)
-    shutil.copy(src / "Cargo.lock", crate)
+    # The formatter is local to the reader. Neither DataFusion revision depends on it.
+    pins = (
+        (src / "Cargo.lock").read_text() + "\n" + (HERE / "formatter.lock").read_text()
+    )
+    (crate / "Cargo.lock").write_text(pins)
     (crate / "revision.txt").write_text(commit)
     examples = (HERE.parent / "examples.sql").read_text()
     setup = examples[examples.index("CREATE TABLE students") : examples.index("-- 1. ")]
@@ -98,11 +102,7 @@ def build(repo, name, revision, work):
             **args,
         )
     )
-    # Only the local wrapper and a subset of the upstream lockfile are needed.
-    locked = {
-        (p["name"], p["version"])
-        for p in tomllib.loads((src / "Cargo.lock").read_text())["package"]
-    }
+    locked = {(p["name"], p["version"]) for p in tomllib.loads(pins)["package"]}
     for p in metadata["packages"]:
         if p["source"] and (p["name"], p["version"]) not in locked:
             raise ValueError(f"Unpinned dependency {p['name']} {p['version']}")

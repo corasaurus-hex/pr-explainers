@@ -224,9 +224,17 @@ addEventListener('resize', updateLocation);
 updateLocation();
 
 const sqlToken = /('[^']*'|\b(?:SELECT|FROM|CASE|WHEN|THEN|ELSE|END|WHERE|EXISTS|ORDER|BY|ASC|DESC|GROUP|AS|AND|OR|INNER|LEFT|SEMI|CROSS|LATERAL|JOIN|ON|NOT|IN|WITH|OVER|PARTITION|NULLS|LAST|HAVING|UNION|ALL|IS|NULL|CREATE|TABLE|VALUES|SET|DISTINCT|LIMIT)\b)/g;
+// Only add a tab stop when a keyboard reader needs to scroll the example.
+const sqlOverflow = new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    if (target.scrollWidth > target.clientWidth) target.tabIndex = 0;
+    else target.removeAttribute('tabindex');
+  }
+});
 for (const code of all('.sql code')) {
   const parts = code.textContent.split(sqlToken);
   code.replaceChildren(...parts.map((part, i) => i % 2
     ? element('span', part.startsWith("'") ? 'value' : 'kw', part)
     : part));
+  sqlOverflow.observe(code.parentElement);
 }
