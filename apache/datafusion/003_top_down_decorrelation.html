@@ -71,9 +71,12 @@
       <p>Often, several expressions can give us the same answer. Replacing one expression with another is a <strong>rewrite</strong>.</p>
 
       <h3 id="equivalence">What counts as the same answer?</h3>
-      <p>Give the original query and its rewrite the same input tables. Even if both results are empty, they have to agree on which columns they return.</p>
-      <p>To compare the rows, we could check that every row in either result also appears in the other. That check can miss a mistake.</p>
-      <p>Suppose the rewrite removes duplicate rows from the final result. The original query returns a row twice. The rewrite returns it once. We can still find that row in both results, but we’ve lost a copy.</p>
+      <p>Run the original query and its rewrite on the same input. The answers agree if both results have <strong>the same named columns</strong> and <strong>each row appears equally often in both</strong>. For this proof, the rows can appear in any order.</p>
+      <p>Even two empty results give different answers if one has an extra column.</p>
+      <p>Once the columns match, imagine crossing off rows in pairs. Pick a row from the original result and find one in the rewritten result with the same value in every column. Cross both off.</p>
+      <p>The answers agree if we can cross off every row on both sides.</p>
+      <p>Suppose the original query returns a row twice. The rewrite can put those two copies in different positions and we can still cross off both pairs.</p>
+      <p>Now suppose the rewrite removes duplicates. We can cross off the first pair, but the second copy in the original result has no match. The answers differ.</p>
 
       <h3 id="sets-and-bags">Sets, bags and repeated rows</h3>
       <p>A <strong>set</strong> records which rows are present. A <strong>bag</strong> also records how many copies of each row there are. <strong>Both ignore order.</strong></p>
