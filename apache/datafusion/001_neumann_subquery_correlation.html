@@ -1390,7 +1390,51 @@ ORDER BY c.name, purchase.amount;</code></pre>
 )
 SELECT name, amount FROM customers
 LEFT JOIN orders ON buyer = name ORDER BY name, amount;</code></pre>
-</details><div class="contrast">
+</details>
+<details class="equivalent">
+<summary>Which <code>buyer</code> does the join need?</summary>
+<p id="lateral-key-tracking">The query above returns an amount for each order. The join also needs the buyer, even though the subquery leaves that column out. How does the optimizer keep track of it?</p>
+<p>Add a referrer to each order. Cy referred Ada. Ben referred Cy. We want the name of the referrer beside each purchase.</p>
+<p>Suppose the subquery calls the referrer <code>buyer</code>. Look at the two highlighted lines. Can the join use <code>purchase.buyer</code> to find Ada's orders?</p>
+<pre class="code sql"><code>WITH customers(name) AS (
+  VALUES ('Ada'), ('Ben'), ('Cy')
+), orders(buyer, referrer, amount) AS (
+  VALUES ('Ada', 'Cy', 10), ('Ada', 'Cy', 30), ('Cy', 'Ben', 20)
+)
+SELECT c.name, purchase.amount, purchase.buyer AS referrer
+FROM customers AS c
+LEFT JOIN LATERAL (
+  SELECT x.amount, <mark>x.referrer AS buyer</mark>
+  FROM (
+    SELECT * FROM orders
+    WHERE <mark>orders.buyer = c.name</mark>
+  ) AS x
+) AS purchase ON TRUE
+ORDER BY c.name, purchase.amount;</code></pre>
+<p>On the first order, <code>orders.buyer</code> is Ada. The subquery gives the name <code>buyer</code> to the referrer, so <code>purchase.buyer</code> is Cy. Both columns have the same name and type.</p>
+<p><strong>The join still needs Ada.</strong> The optimizer follows the original buyer through <code>x</code>. Since the subquery leaves that value out of its output, the optimizer carries it in a private column. The join uses that column to find Ada's orders. Both show Cy as the referrer.</p>
+<details class="alternative"><summary>Compare the answers when the join uses the other name</summary>
+<div class="outcomes">
+<div><strong>Match the buyer</strong><code>Name  Amount Referrer
+Ada   10     Cy
+Ada   30     Cy
+Ben   NULL   NULL
+Cy    20     Ben</code></div>
+<div><strong>Match the referrer</strong><code>Name  Amount Referrer
+Ada   NULL   NULL
+Ben   20     Ben
+Cy    10     Cy
+Cy    30     Cy</code></div>
+</div>
+<p>Change the filter to <code>orders.referrer = c.name</code> to get the second result. Both answers contain four rows. One gives Ben a purchase and sends both of Ada's orders to Cy.</p>
+</details>
+<p><strong>When can we reuse an output?</strong> Change <code>x.referrer AS buyer</code> to <code>x.buyer AS who</code> and select <code>purchase.who</code> in the outer query. The name changed, but the value survived. DataFusion can join on <code>c.name = purchase.who</code> directly.</p>
+<p>Add <code>ORDER BY x.amount DESC LIMIT 1</code> after <code>) AS x</code> to keep each buyer's largest order. Now the filter has to run before the limit. Picking just one order across the entire table would lose Cy's purchase of 20.</p>
+<p><strong>Which rows get saved?</strong> Without the limit, one left join can read both inputs once. Add the limit and this plan saves the customer rows. One reader collects the distinct names. Another uses the original rows to put the results back, including Ben and any duplicate customers.</p>
+<p>The plan also saves the distinct names. Suppose the customer list includes Ada twice. Each of her orders should enter the ranking once. Grouping the names takes care of that. Saving the grouped names is a separate choice. Only one join reads them here.</p>
+<p>I ran these variations with top-down decorrelation enabled on <a href="https://github.com/corasaurus-hex/datafusion/blob/97443237e7c9de0d04ff9c6d5048504fa1d963e7/datafusion/optimizer/src/top_down_decorrelation/frontier/join_input.rs#L355">the draft at <code>97443237e</code></a>. The plan archive below shows the earlier build.</p>
+</details>
+<div class="contrast">
 <p class="rewrite-kicker">A tempting mistake</p>
 <h5>Match only customers who bought something</h5>
 <p>An inner join gives both of Ada’s orders and Cy’s order, so every amount looks right. Count the names. Ben has disappeared.</p>
